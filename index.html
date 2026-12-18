@@ -490,7 +490,8 @@ class Cell{
         try{if(cfg.sync.range)ts.setVisibleRange({from:r.from,to:r.to});
         else{const lr=ts.getVisibleLogicalRange(),k=c.idx(r.to);if(!lr||k<0)return;const w=lr.to-lr.from;ts.setVisibleLogicalRange({from:k-w+gap,to:k+gap})}}catch(e){}});
       syncing=false});
-    ch.subscribeClick(p=>{if(tool!=='hl'){if(p.point&&this.wasAct&&!p.hoveredObjectId&&!cfg.charts[this.i].lgc)this.setCollapsed(true);return}if(!p.point||p.paneIndex)return;const pr=this.c.coordinateToPrice(p.point.y);if(pr==null)return;
+    ch.subscribeDblClick(p=>{if(tool!=='hl'&&p.point)this.setCollapsed(!cfg.charts[this.i].lgc)});   // ดับเบิลคลิกที่ว่าง = ซ่อน / แสดงรายชื่ออินดิเคเตอร์
+    ch.subscribeClick(p=>{if(tool!=='hl'||!p.point||p.paneIndex)return;const pr=this.c.coordinateToPrice(p.point.y);if(pr==null)return;
       (cfg.hlines[this.s]=cfg.hlines[this.s]||[]).push(+pr.toPrecision(8));save();cells.forEach(c=>c.s===this.s&&c.lines());setTool('cur')});
     this.htfTimer=setInterval(()=>{if(this.d.length)this.ensureHTF().then(n=>n&&this.calc())},30000);
     this.renderLegendRows();
