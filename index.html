@@ -162,7 +162,9 @@ form input,form .go{grid-column:1/-1}
 const TF=[['1m','1m'],['5m','5m'],['15m','15m'],['1h','1h'],['4h','4h'],['1d','D']];
 const CRYPTO=['BTCUSDT','ETHUSDT','SOLUSDT','BNBUSDT','XRPUSDT','DOGEUSDT'].map(s=>'bn:'+s);
 /* รายการหุ้นของผู้ใช้ เรียงตามลำดับที่จะแสดง */
-const MYSTOCKS=['NVDA','AAPL','MSFT','GOOGL','AMZN','META','TSLA','AVGO','AMD','TSM','MU','ASML','PLTR','CRM','ADBE','LLY','NVO','KO','AXP','CAT','PWR','RKLB','IREN','SPCX'];
+const MYETF=['QQQ','VOO'];
+const MYINDEX=['DJI','DXY','HSI','NDX','SPX','USDTHB','VIX'];
+const MYSTOCKS=['AAPL','AMZN','GOOGL','GOOG','META','MSFT','NVDA','TSLA','ABT','AVGO','CAT','CCI','CRM','DUK','ENPH','FSLR','INTC','ISRG','LLY','MANH','NEE','NOW','PLD','PWR','PLTR','UNH','ADBE','AI','AMD','ARM','ASML','AXP','BRK.B','COIN','COKE','CRWD','DIS','DRUG','ENTX','FIX','HIMS','HOOD','IREN','KALA','KO','KRRO','MA','MARA','MCD','MLYS','MSTR','MU','NBIS','NFLX','NKE','NVO','ONDS','ORCL','PG','PYPL','RKLB','RR','RZLV','SBUX','SMCI','SNDK','SPCX','STRL','TMDX','TSM','V','UBER','WVE','ANT'];
 const FALLBACK=['NVDA','AAPL','MSFT','GOOGL','AMZN','META','TSLA'].map(t=>'bbs:'+t+'XUSDT');
 const BBI={'1m':'1','5m':'5','15m':'15','1h':'60','4h':'240','1d':'D'};
 const REST=['https://api.binance.com','https://data-api.binance.vision'];
@@ -176,14 +178,14 @@ const SS=(k,v)=>{try{localStorage.setItem('tc_'+k,JSON.stringify(v))}catch(e){}}
 const src=id=>id.split(':')[0],raw=id=>id.split(':')[1];
 const cat=id=>src(id)==='bbl'?'linear':'spot';
 const isBB=id=>src(id)!=='bn';
-const nm=id=>id==='bbl:XAUUSDT'?'XAUUSD':src(id)==='bbs'?raw(id).slice(0,-5):src(id)==='bbl'?raw(id).slice(0,-4):raw(id);
+const nm=id=>id==='bbl:XAUUSDT'?'XAUUSD':id==='bn:BTCUSDT'?'BTCUSD':src(id)==='bbs'?raw(id).slice(0,-5):src(id)==='bbl'?raw(id).slice(0,-4):raw(id);
 const desc=id=>id==='bbl:XAUUSDT'?'ทองคำ · Bybit':id==='bn:PAXGUSDT'?'โทเคนทองคำ · Binance':src(id)==='bbs'?'xStocks · Bybit':src(id)==='bbl'?'หุ้น · Bybit':'Binance';
 const mig=s=>!s||s.includes(':')?s:(/XUSDT$/.test(s)?'bbs:'+s:'bn:'+s);
 const tfl=v=>TF.find(t=>t[0]===v)[1];
 const fmt=p=>p==null||isNaN(p)?'–':p>=1000?p.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):p>=1?p.toFixed(p>=100?2:4):p.toPrecision(5);
 const SVGL={1:'<rect x="4" y="4" width="16" height="16" rx="1"/>',2:'<rect x="4" y="4" width="16" height="16" rx="1"/><path d="M12 4v16"/>',4:'<rect x="4" y="4" width="16" height="16" rx="1"/><path d="M12 4v16M4 12h16"/>'};
-let STK=FALLBACK,GOLD=['bn:PAXGUSDT'],MISS=[];
-const groups=()=>[['คริปโต',CRYPTO],['ทองคำ',GOLD],['หุ้นอเมริกา',STK]];
+let STK=FALLBACK,ETF=[],GOLD=['bn:PAXGUSDT'],MISS=[];
+const groups=()=>[['ดัชนี / ETF',ETF],['ทองคำ',GOLD],['คริปโต',CRYPTO],['หุ้นอเมริกา',STK]].filter(g=>g[1].length);
 const symOpts=()=>groups().map(([g,l])=>`<optgroup label="${g}">${l.map(s=>`<option value="${s}">${nm(s)}</option>`).join('')}</optgroup>`).join('');
 
 const def={layout:4,charts:[{s:'bn:BTCUSDT',tf:'1h'},{s:'bn:BTCUSDT',tf:'5m'},{s:'bbs:NVDAXUSDT',tf:'1h'},{s:'bn:PAXGUSDT',tf:'1h'}],ind:{ema1:14,ema2:60,rsi:14},cross:[false,false,false,false],hlines:{}};
@@ -199,20 +201,21 @@ save();SS('alerts',alerts);
 /* ---------- ข้อมูล ---------- */
 async function bbJSON(path){for(const h of BB_REST){try{const r=await fetch(h+path);if(r.ok){const j=await r.json();if(j.retCode===0)return j.result}}catch(e){}}return null}
 async function resolve(){
-  const c=LS('res');if(c&&c.v===1&&Date.now()-c.t<864e5){apply(c);return}
+  const c=LS('res');if(c&&c.v===2&&Date.now()-c.t<864e5){apply(c);return}
   const lin=new Map(),spot=new Set();let cur='',ok=false;
   for(let i=0;i<6;i++){const r=await bbJSON('/v5/market/instruments-info?category=linear&limit=1000'+(cur?'&cursor='+encodeURIComponent(cur):''));
     if(!r)break;ok=true;r.list.forEach(x=>lin.set(x.symbol,x.symbolType||''));cur=r.nextPageCursor;if(!cur)break}
   const sp=await bbJSON('/v5/market/instruments-info?category=spot&limit=1000');if(sp){ok=true;sp.list.forEach(x=>spot.add(x.symbol))}
   if(!ok)return;
-  const stk=[],miss=[];
-  for(const t of MYSTOCKS){const alts=t==='GOOGL'?['GOOGL','GOOG']:[t];let id=null;
-    for(const a of alts){if(lin.get(a+'USDT')==='stock'){id='bbl:'+a+'USDT';break}if(spot.has(a+'XUSDT')){id='bbs:'+a+'XUSDT';break}}
-    if(id)stk.push(id);else miss.push(t)}
-  const res={v:1,t:Date.now(),stk,gold:lin.get('XAUUSDT')==='commodity',miss};
+  const find=(t,types)=>{const b=t.replace('.','');const alts=t==='GOOGL'||t==='GOOG'?[t]:[...new Set([t,b])];
+    for(const a of alts){if(types.includes(lin.get(a+'USDT')))return 'bbl:'+a+'USDT';if(spot.has(a+'XUSDT'))return 'bbs:'+a+'XUSDT'}return null};
+  const stk=[],etf=[],miss=[...MYINDEX],seen=new Set();
+  for(const t of MYETF){const id=find(t,['ETF']);if(id&&!seen.has(id)){seen.add(id);etf.push(id)}else if(!id)miss.push(t)}
+  for(const t of MYSTOCKS){const id=find(t,['stock']);if(id&&!seen.has(id)){seen.add(id);stk.push(id)}else if(!id)miss.push(t)}
+  const res={v:2,t:Date.now(),stk,etf,gold:lin.get('XAUUSDT')==='commodity',miss};
   if(stk.length)SS('res',res);apply(res);
 }
-function apply(r){if(r.stk.length)STK=r.stk;GOLD=r.gold?['bbl:XAUUSDT','bn:PAXGUSDT']:['bn:PAXGUSDT'];MISS=r.miss||[]}
+function apply(r){if(r.stk.length)STK=r.stk;ETF=r.etf||[];GOLD=r.gold?['bbl:XAUUSDT','bn:PAXGUSDT']:['bn:PAXGUSDT'];MISS=r.miss||[]}
 async function klines(id,tf){
   if(isBB(id)){const r=await bbJSON(`/v5/market/kline?category=${cat(id)}&symbol=${raw(id)}&interval=${BBI[tf]}&limit=1000`);
     if(r&&r.list.length)return r.list.map(k=>({time:+k[0]/1000+TZ,open:+k[1],high:+k[2],low:+k[3],close:+k[4]})).reverse();
@@ -245,7 +248,7 @@ function hubBN(){const ids=[...CRYPTO,'bn:PAXGUSDT'];const ws=new WebSocket(`${W
   ws.onmessage=m=>{const t=JSON.parse(m.data).data;if(t)onTick('bn:'+t.s,+t.c,+t.o)};ws.onclose=()=>setTimeout(hubBN,3000)}
 async function pollBB(){
   for(const c of ['linear','spot']){
-    const ids=[...STK,...GOLD].filter(i=>isBB(i)&&cat(i)===c);if(!ids.length)continue;
+    const ids=[...ETF,...STK,...GOLD].filter(i=>isBB(i)&&cat(i)===c);if(!ids.length)continue;
     const r=await bbJSON('/v5/market/tickers?category='+c);if(!r)continue;
     const want=new Map(ids.map(i=>[raw(i),i]));
     r.list.forEach(t=>{const id=want.get(t.symbol);if(id&&t.lastPrice)onTick(id,+t.lastPrice,+t.prevPrice24h||0)});
