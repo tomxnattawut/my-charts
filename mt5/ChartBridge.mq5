@@ -5,7 +5,7 @@
 //| EA นี้ไม่เปิดหรือปิดออเดอร์ใด ๆ ทั้งสิ้น อ่านราคาอย่างเดียว          |
 //+------------------------------------------------------------------+
 #property copyright "My Charts"
-#property version   "1.00"
+#property version   "1.01"
 #property strict
 
 input string DbUrl      = "https://YOUR-PROJECT-default-rtdb.asia-southeast1.firebasedatabase.app"; // Firebase Realtime Database URL
@@ -109,7 +109,8 @@ bool SendBars(int i, int k, long off)
    string b = "[";
    for(int j = 0; j < n; j++)
       b += (j ? "," : "") + "[" + IntegerToString((long)r[j].time + off) + "," + Num(r[j].open, g_dig[i]) + "," +
-           Num(r[j].high, g_dig[i]) + "," + Num(r[j].low, g_dig[i]) + "," + Num(r[j].close, g_dig[i]) + "]";
+           Num(r[j].high, g_dig[i]) + "," + Num(r[j].low, g_dig[i]) + "," + Num(r[j].close, g_dig[i]) + "," +
+           IntegerToString((long)r[j].tick_volume) + "]";
    b += "]";
    return Send("PUT", "mt5/bars/" + g_name[i] + "/" + g_tfk[k], b);
 }
