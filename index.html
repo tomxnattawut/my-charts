@@ -493,7 +493,8 @@ class Drawings{
   t2l(t){const d=this.cell.d,n=d.length,sec=IND.TFS[this.cell.tf];if(!n)return null;
     if(t>=d[n-1].time)return n-1+(t-d[n-1].time)/sec;if(t<=d[0].time)return (t-d[0].time)/sec;
     const i=this.cell.idx(t);return i+(t-d[i].time)/((d[i+1]?.time??d[i].time+sec)-d[i].time)}
-  x(t){const l=this.t2l(t);return l==null?null:this.chart.timeScale().logicalToCoordinate(l)}
+  x(t){const l=this.t2l(t);if(l==null)return null;const ts=this.chart.timeScale(),f=Math.floor(l),x0=ts.logicalToCoordinate(f);if(x0==null)return null;
+    if(l===f)return x0;const x1=ts.logicalToCoordinate(f+1);return x1==null?x0:x0+(x1-x0)*(l-f)}   // ตำแหน่งระหว่างแท่ง (ใช้ได้ทุก TF)
   y(p){return this.series.priceToCoordinate(p)}
   tAt(x){const l=this.chart.timeScale().coordinateToLogical(x),d=this.cell.d,n=d.length,sec=IND.TFS[this.cell.tf];if(l==null||!n)return null;
     if(l>=n-1)return d[n-1].time+(l-(n-1))*sec;if(l<=0)return d[0].time+l*sec;const i=Math.floor(l);return d[i].time+(l-i)*(d[i+1].time-d[i].time)}
@@ -539,9 +540,9 @@ class Drawings{
         ctx.fillStyle='rgba(242,54,69,.22)';ctx.fillRect(x1,Math.min(ye,ys),w,Math.abs(ys-ye));
         ctx.strokeStyle='#787b86';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x1,ye);ctx.lineTo(x2,ye);ctx.stroke();
         const risk=Math.abs(o.e-o.sl),rew=Math.abs(o.tp-o.e),rr=risk>0?rew/risk:0,pc=v=>(Math.abs(v-o.e)/o.e*100).toFixed(2);
-        const lab=(txt,y,bg)=>{ctx.font='600 11px -apple-system,Segoe UI,sans-serif';const tw=ctx.measureText(txt).width+12,bx=(x1+x2)/2-tw/2;
+        const lab=(txt,y,bg)=>{ctx.font='600 11px -apple-system,Segoe UI,sans-serif';const tw=ctx.measureText(txt).width+12,bx=Math.max(2,Math.min((x1+x2)/2-tw/2,(ms?.width||1e9)-tw-2));
           ctx.fillStyle=bg;ctx.beginPath();ctx.roundRect?ctx.roundRect(bx,y-9,tw,18,3):ctx.rect(bx,y-9,tw,18);ctx.fill();
-          ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(txt,(x1+x2)/2,y)};
+          ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(txt,bx+tw/2,y)};
         const up=yt<ye,off=13;
         lab(`Target: ${fmtp(o.tp)} (${pc(o.tp)}%) ${fmtp(Math.abs(o.tp-o.e))}`,yt+(up?-off:off),'#089981');
         lab(`Stop: ${fmtp(o.sl)} (${pc(o.sl)}%) ${fmtp(Math.abs(o.e-o.sl))}`,ys+(up?off:-off),'#f23645');
