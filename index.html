@@ -109,8 +109,11 @@ svg{display:block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-wi
   <nav class="tools" aria-label="เครื่องมือวาด">
     <button id="tCur" class="on" title="เคอร์เซอร์" aria-label="เคอร์เซอร์"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18"/></svg></button>
     <button id="tHl" title="เส้นแนวนอน (คลิกบนกราฟ)" aria-label="เส้นแนวนอน"><svg viewBox="0 0 24 24"><path d="M3 12h18"/><circle cx="12" cy="12" r="2"/></svg></button>
+    <button id="tFib" title="Fibo Retracement (คลิก 2 จุด)" aria-label="Fibo Retracement"><svg viewBox="0 0 24 24"><path d="M3 5h18M3 9.5h18M3 13h18M3 19h18" stroke-width="1.3"/><path d="M5 19L19 5" stroke-dasharray="2 2"/></svg></button>
+    <button id="tLong" title="Long Position: Risk / Reward (คลิกที่จุดเข้า)" aria-label="Long Position"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="8" fill="rgba(8,153,129,.35)" stroke="#089981"/><rect x="4" y="12" width="16" height="6" fill="rgba(242,54,69,.3)" stroke="#f23645"/></svg></button>
+    <button id="tShort" title="Short Position: Risk / Reward (คลิกที่จุดเข้า)" aria-label="Short Position"><svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="6" fill="rgba(242,54,69,.3)" stroke="#f23645"/><rect x="4" y="12" width="16" height="8" fill="rgba(8,153,129,.35)" stroke="#089981"/></svg></button>
     <span class="sep"></span>
-    <button id="tDel" title="ลบเส้นทั้งหมดในกราฟที่เลือก" aria-label="ลบเส้นทั้งหมด"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
+    <button id="tDel" title="ลบเส้นและรูปวาดทั้งหมดของกราฟที่เลือก" aria-label="ลบเส้นและรูปวาดทั้งหมด"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
   </nav>
   <main id="grid"></main>
 
@@ -186,6 +189,7 @@ form input,form .go{grid-column:1/-1}
 .pop .ly.cur{color:var(--blue)}
 .pop .note{color:var(--mute);font-size:13px;padding:4px;margin:0 0 6px}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:var(--mute)}.dot.on{background:var(--up)}
+#ctxMenu button{display:block;width:100%;text-align:left;padding:8px 12px}
 .pop hr{border:0;border-top:1px solid var(--ln);margin:8px 0}
 #toasts{position:fixed;right:12px;bottom:12px;display:grid;gap:8px;z-index:9;max-width:min(360px,calc(100vw - 24px))}
 .toast{background:var(--pn);border-left:4px solid var(--blue);padding:10px 14px;border-radius:4px;box-shadow:0 6px 24px #000a;cursor:pointer}
@@ -205,6 +209,7 @@ form input,form .go{grid-column:1/-1}
 <div class="pop" id="setPop" hidden></div>
 <div class="pop" id="layPop" hidden></div>
 <div class="pop" id="cloudPop" hidden></div>
+<div class="pop" id="ctxMenu" hidden style="width:auto;min-width:200px;padding:4px"></div>
 <div id="toasts"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@5.2.1/dist/lightweight-charts.standalone.production.js"></script>
@@ -470,6 +475,152 @@ class Ind{
     try{const ps=ch.panes();for(let k=ps.length-1;k>0;k--)if(!ps[k].getSeries().length)ch.removePane(k)}catch(e){}}
 }
 
+/* ---------- เครื่องมือวาด: Fibo Retracement, Long / Short Position (Risk : Reward) ---------- */
+const FIB_LV=[[0,'#787b86'],[0.236,'#f23645'],[0.382,'#ff9800'],[0.5,'#4caf50'],[0.618,'#089981'],[0.786,'#00bcd4'],[1,'#787b86']];
+const DRAW_TOOLS=['fib','long','short'];
+let drawSel=null;   // {cell, id}
+const newId=()=>Math.random().toString(36).slice(2,9);
+class Drawings{
+  constructor(cell){this.cell=cell;this.tmp=null;this.drag=null}
+  attached(a){this.chart=a.chart;this.series=a.series;this.req=a.requestUpdate}
+  detached(){}
+  updateAllViews(){}
+  paneViews(){return [{zOrder:()=>'top',renderer:()=>({draw:t=>t.useMediaCoordinateSpace(({context,mediaSize})=>{try{this.draw(context,mediaSize)}catch(e){}})})}]}
+  list(){return cfg.draws?.[this.cell.s]||[]}
+  store(arr){cfg.draws=cfg.draws||{};if(arr.length)cfg.draws[this.cell.s]=arr;else delete cfg.draws[this.cell.s];save();this.refreshAll()}
+  refreshAll(){cells.forEach(c=>c.s===this.cell.s&&c.draws?.req?.())}
+  // เวลา <-> ตำแหน่ง (รองรับเวลาระหว่างแท่งและอนาคต)
+  t2l(t){const d=this.cell.d,n=d.length,sec=IND.TFS[this.cell.tf];if(!n)return null;
+    if(t>=d[n-1].time)return n-1+(t-d[n-1].time)/sec;if(t<=d[0].time)return (t-d[0].time)/sec;
+    const i=this.cell.idx(t);return i+(t-d[i].time)/((d[i+1]?.time??d[i].time+sec)-d[i].time)}
+  x(t){const l=this.t2l(t);return l==null?null:this.chart.timeScale().logicalToCoordinate(l)}
+  y(p){return this.series.priceToCoordinate(p)}
+  tAt(x){const l=this.chart.timeScale().coordinateToLogical(x),d=this.cell.d,n=d.length,sec=IND.TFS[this.cell.tf];if(l==null||!n)return null;
+    if(l>=n-1)return d[n-1].time+(l-(n-1))*sec;if(l<=0)return d[0].time+l*sec;const i=Math.floor(l);return d[i].time+(l-i)*(d[i+1].time-d[i].time)}
+  pAt(y){return this.series.coordinateToPrice(y)}
+  handles(o){
+    if(o.type==='fib')return [['a',this.x(o.a.t),this.y(o.a.p)],['b',this.x(o.b.t),this.y(o.b.p)]];
+    const x1=this.x(o.t1),x2=this.x(o.t2),xm=(x1+x2)/2;
+    return [['e',x1,this.y(o.e)],['tp',xm,this.y(o.tp)],['sl',xm,this.y(o.sl)],['r',x2,this.y(o.e)]];
+  }
+  inBody(o,px,py){
+    if(o.type==='fib'){const x1=this.x(o.a.t),x2=this.x(o.b.t),y1=this.y(o.a.p),y2=this.y(o.b.p);
+      return px>=Math.min(x1,x2)-4&&px<=Math.max(x1,x2)+4&&py>=Math.min(y1,y2)-4&&py<=Math.max(y1,y2)+4}
+    const x1=this.x(o.t1),x2=this.x(o.t2),ys=[this.y(o.tp),this.y(o.sl)];
+    return px>=x1&&px<=x2&&py>=Math.min(...ys)&&py<=Math.max(...ys)}
+  hit(px,py){
+    const L=this.list();
+    for(let k=L.length-1;k>=0;k--){const o=L[k];
+      if(drawSel?.id===o.id)for(const [h,hx,hy] of this.handles(o))if(hx!=null&&hy!=null&&Math.hypot(px-hx,py-hy)<10)return {o,h};
+    }
+    for(let k=L.length-1;k>=0;k--){const o=L[k];if(this.inBody(o,px,py))return {o,h:'body'}}
+    return null;
+  }
+  draw(ctx,ms){
+    const fmtp=v=>fmt(v),font='11px -apple-system,Segoe UI,sans-serif';
+    const all=this.tmp?[...this.list(),this.tmp]:this.list();
+    for(const o of all){
+      const sel=drawSel?.id===o.id&&drawSel.cell===this.cell;
+      if(o.type==='fib'){
+        const xa=this.x(o.a.t),xb=this.x(o.b.t);if(xa==null||xb==null)continue;
+        const x1=Math.min(xa,xb),x2=Math.max(xa,xb),w=Math.max(x2-x1,1);
+        const py=r=>this.y(o.b.p+(o.a.p-o.b.p)*r);
+        for(let k=0;k<FIB_LV.length-1;k++){const ya=py(FIB_LV[k][0]),yb=py(FIB_LV[k+1][0]);if(ya==null||yb==null)continue;
+          ctx.fillStyle=FIB_LV[k+1][1]+'1F';ctx.fillRect(x1,Math.min(ya,yb),w,Math.abs(yb-ya))}
+        ctx.font=font;ctx.textBaseline='bottom';ctx.textAlign='right';
+        for(const [r,c] of FIB_LV){const yy=py(r);if(yy==null)continue;
+          ctx.strokeStyle=c;ctx.lineWidth=1;ctx.setLineDash([]);ctx.beginPath();ctx.moveTo(x1,yy);ctx.lineTo(x2,yy);ctx.stroke();
+          ctx.fillStyle=c;const tx=`${r} (${fmtp(o.b.p+(o.a.p-o.b.p)*r)})`;ctx.fillText(tx,Math.max(x1-4,ctx.measureText(tx).width+2),yy+5)}
+        ctx.strokeStyle='rgba(120,123,134,.8)';ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(xa,this.y(o.a.p));ctx.lineTo(xb,this.y(o.b.p));ctx.stroke();ctx.setLineDash([]);
+      }else{
+        const x1=this.x(o.t1),x2=this.x(o.t2),ye=this.y(o.e),yt=this.y(o.tp),ys=this.y(o.sl);if([x1,x2,ye,yt,ys].some(v=>v==null))continue;
+        const w=Math.max(x2-x1,1);
+        ctx.fillStyle='rgba(8,153,129,.22)';ctx.fillRect(x1,Math.min(ye,yt),w,Math.abs(yt-ye));
+        ctx.fillStyle='rgba(242,54,69,.22)';ctx.fillRect(x1,Math.min(ye,ys),w,Math.abs(ys-ye));
+        ctx.strokeStyle='#787b86';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x1,ye);ctx.lineTo(x2,ye);ctx.stroke();
+        const risk=Math.abs(o.e-o.sl),rew=Math.abs(o.tp-o.e),rr=risk>0?rew/risk:0,pc=v=>(Math.abs(v-o.e)/o.e*100).toFixed(2);
+        const lab=(txt,y,bg)=>{ctx.font='600 11px -apple-system,Segoe UI,sans-serif';const tw=ctx.measureText(txt).width+12,bx=(x1+x2)/2-tw/2;
+          ctx.fillStyle=bg;ctx.beginPath();ctx.roundRect?ctx.roundRect(bx,y-9,tw,18,3):ctx.rect(bx,y-9,tw,18);ctx.fill();
+          ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(txt,(x1+x2)/2,y)};
+        const up=yt<ye,off=13;
+        lab(`Target: ${fmtp(o.tp)} (${pc(o.tp)}%) ${fmtp(Math.abs(o.tp-o.e))}`,yt+(up?-off:off),'#089981');
+        lab(`Stop: ${fmtp(o.sl)} (${pc(o.sl)}%) ${fmtp(Math.abs(o.e-o.sl))}`,ys+(up?off:-off),'#f23645');
+        lab(`${o.type==='long'?'Long':'Short'}  ${fmtp(o.e)}  ·  R:R ${rr.toFixed(2)}`,ye+(up?off:-off),'rgba(54,58,69,.95)');
+      }
+      if(sel){ctx.setLineDash([]);for(const [,hx,hy] of this.handles(o)){if(hx==null||hy==null)continue;
+        ctx.fillStyle='#131722';ctx.strokeStyle='#2962ff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(hx,hy,5,0,7);ctx.fill();ctx.stroke()}}
+    }
+  }
+  inMain(py){const el=this.chart.panes()[0]?.getHTMLElement();return !el||py<=el.getBoundingClientRect().height}
+  pt(e){const r=this.cell.box.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top]}
+  bind(){
+    const box=this.cell.box,ch=this.chart;
+    const lock=on=>ch.applyOptions({handleScroll:!on,handleScale:!on});
+    box.addEventListener('pointerdown',e=>{
+      if(e.button!==0||!this.cell.d.length)return;const [px,py]=this.pt(e);if(!this.inMain(py))return;
+      if(DRAW_TOOLS.includes(tool)){
+        e.stopPropagation();e.preventDefault();const t=this.tAt(px),p=this.pAt(py);if(t==null||p==null)return;
+        if(tool==='fib'){
+          if(!this.tmp){this.tmp={id:newId(),type:'fib',a:{t,p},b:{t,p}};lock(true);this.req()}
+          else{this.tmp.b={t,p};const o=this.tmp;this.tmp=null;lock(false);this.store([...this.list(),o]);drawSel={cell:this.cell,id:o.id};setTool('cur')}
+        }else{
+          const vr=this.chart.timeScale().getVisibleLogicalRange(),sec=IND.TFS[this.cell.tf],bars=vr?Math.max(8,Math.round((vr.to-vr.from)/8)):20;
+          const yr=Math.abs(this.pAt(0)-this.pAt(box.clientHeight*.12))||p*.005,risk=yr,sgn=tool==='long'?1:-1;
+          const o={id:newId(),type:tool,t1:t,t2:t+bars*sec,e:p,sl:p-sgn*risk,tp:p+sgn*risk*2};
+          this.store([...this.list(),o]);drawSel={cell:this.cell,id:o.id};setTool('cur');
+        }
+        return;
+      }
+      const h=this.hit(px,py);
+      if(!h){if(drawSel){drawSel=null;cells.forEach(c=>c.draws.req?.())}return}
+      e.stopPropagation();e.preventDefault();drawSel={cell:this.cell,id:h.o.id};lock(true);
+      const L=this.list(),o=L.find(x=>x.id===h.o.id),t0=this.tAt(px),p0=this.pAt(py),orig=JSON.parse(JSON.stringify(o));
+      const mv=ev=>{const [qx,qy]=this.pt(ev),t=this.tAt(qx),p=this.pAt(qy);if(t==null||p==null)return;const dt=t-t0,dp=p-p0;
+        if(o.type==='fib'){
+          if(h.h==='a')o.a={t,p};else if(h.h==='b')o.b={t,p};else{o.a={t:orig.a.t+dt,p:orig.a.p+dp};o.b={t:orig.b.t+dt,p:orig.b.p+dp}}
+        }else{
+          const sgn=o.type==='long'?1:-1;
+          if(h.h==='tp'){if((p-o.e)*sgn>0)o.tp=p}
+          else if(h.h==='sl'){if((o.e-p)*sgn>0)o.sl=p}
+          else if(h.h==='e'){if((o.tp-p)*sgn>0&&(p-o.sl)*sgn>0)o.e=p;if(t<o.t2)o.t1=t}
+          else if(h.h==='r'){if(t>o.t1)o.t2=t}
+          else{o.t1=orig.t1+dt;o.t2=orig.t2+dt;o.e=orig.e+dp;o.tp=orig.tp+dp;o.sl=orig.sl+dp}
+        }
+        this.refreshAll()};
+      const up=()=>{removeEventListener('pointermove',mv);removeEventListener('pointerup',up);removeEventListener('pointercancel',up);lock(false);this.store(L)};
+      addEventListener('pointermove',mv);addEventListener('pointerup',up);addEventListener('pointercancel',up);
+      this.refreshAll();
+    },true);
+    box.addEventListener('pointermove',e=>{
+      if(this.tmp){const [px,py]=this.pt(e),t=this.tAt(px),p=this.pAt(py);if(t!=null&&p!=null){this.tmp.b={t,p};this.req()}return}
+      if(tool!=='cur'||!this.cell.d.length)return;const [px,py]=this.pt(e);const h=this.inMain(py)&&this.hit(px,py);
+      box.style.cursor=h?(h.h==='body'?'move':'pointer'):'';
+    });
+    box.addEventListener('contextmenu',e=>{e.preventDefault();const [px,py]=this.pt(e),h=this.inMain(py)?this.hit(px,py):null;
+      if(h){drawSel={cell:this.cell,id:h.o.id};this.refreshAll()}openCtx(this.cell,h?.o,e.clientX,e.clientY)});
+  }
+  cancel(){if(this.tmp){this.tmp=null;this.chart.applyOptions({handleScroll:true,handleScale:true});this.req?.()}}
+  remove(id){this.store(this.list().filter(o=>o.id!==id));if(drawSel?.id===id)drawSel=null}
+}
+function resetView(cell){
+  const ch=cell.chart;ch.timeScale().resetTimeScale();
+  ch.panes().forEach(p=>{try{p.priceScale('right').applyOptions({autoScale:true})}catch(e){}});
+  ch.timeScale().scrollToRealTime();
+}
+function openCtx(cell,o,x,y){
+  const m=$('ctxMenu'),it=[['reset','รีเซ็ตมุมมองกราฟ']];
+  if(o)it.push(['del','ลบรูปวาดนี้']);
+  if(cell.draws.list().length)it.push(['delAll',`ลบรูปวาดทั้งหมดของ ${nm(cell.s)}`]);
+  m.innerHTML=it.map(([k,t])=>`<button data-k="${k}">${esc(t)}</button>`).join('');
+  m.querySelectorAll('button').forEach(b=>b.onclick=()=>{m.hidden=true;const k=b.dataset.k;
+    if(k==='reset')resetView(cell);else if(k==='del')cell.draws.remove(o.id);else if(k==='delAll'){drawSel=null;cell.draws.store([])}});
+  closePops();m.hidden=false;m.style.left=Math.min(x,innerWidth-m.offsetWidth-8)+'px';m.style.top=Math.min(y,innerHeight-m.offsetHeight-8)+'px';
+}
+addEventListener('keydown',e=>{
+  if((e.key==='Delete'||e.key==='Backspace')&&drawSel&&!/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName||'')){e.preventDefault();drawSel.cell.draws.remove(drawSel.id)}
+});
+addEventListener('pointerdown',e=>{if(!e.target.closest('#ctxMenu'))$('ctxMenu').hidden=true});
+
 class Cell{
   constructor(i){
     this.i=i;const c=cfg.charts[i];this.s=c.s;this.tf=c.tf;this.req=0;this.d=[];this.hl=[];this.htf={};this.live=false;
@@ -492,6 +643,7 @@ class Cell{
     this.c=ch.addSeries(LW.CandlestickSeries,{upColor:'#089981',downColor:'#f23645',wickUpColor:'#089981',wickDownColor:'#f23645',borderVisible:false});
     this.wm=LW.createTextWatermark(ch.panes()[0],{horzAlign:'center',vertAlign:'center',lines:[{text:'',color:'rgba(120,123,134,.12)',fontSize:56}]});
     this.shapes=new Shapes(this);this.c.attachPrimitive(this.shapes);
+    this.draws=new Drawings(this);this.c.attachPrimitive(this.draws);this.draws.bind();
     this.inds=c.inds.map(s=>new Ind(this,s));
     ch.subscribeCrosshairMove(p=>{this.hover=!!(p&&p.time);this.legend(p);
       if(syncing||!cfg.sync.cross||driver!==this)return;syncing=true;
@@ -523,7 +675,7 @@ class Cell{
   calc(){
     if(!this.d.length)return;
     for(const x of this.inds)x.run();
-    this.live=true;this.shapes.req?.();this.legend();this.renderPanels();
+    this.live=true;this.shapes.req?.();this.draws.req?.();this.legend();this.renderPanels();
     this.layoutLegends();
   }
   scheduleCalc(now){
@@ -721,7 +873,9 @@ function setAct(i){act=i;cells.forEach((c,k)=>c.el.classList.toggle('act',k===i)
   $('crossCb').checked=!!cfg.cross[i];paintWL()}
 function setSym(s){(cfg.sync.sym?cells:[cells[act]]).forEach(c=>{if(c.s===s&&c!==cells[act])return;c.s=s;cfg.charts[c.i].s=s;c.load()});save();setAct(act);closePops()}
 function setTF(tf){(cfg.sync.tf?cells:[cells[act]]).forEach(c=>{if(c.tf===tf&&c!==cells[act])return;c.tf=tf;cfg.charts[c.i].tf=tf;c.load()});save();setAct(act)}
-function setTool(t){tool=t;$('tCur').classList.toggle('on',t==='cur');$('tHl').classList.toggle('on',t==='hl');cells.forEach(c=>c.box.classList.toggle('draw',t==='hl'))}
+function setTool(t){tool=t;cells.forEach(c=>{c.draws?.cancel();c.box.classList.toggle('draw',t!=='cur')});
+  [['tCur','cur'],['tHl','hl'],['tFib','fib'],['tLong','long'],['tShort','short']].forEach(([id,k])=>$(id).classList.toggle('on',t===k))}
+$('tFib').onclick=()=>setTool(tool==='fib'?'cur':'fib');$('tLong').onclick=()=>setTool(tool==='long'?'cur':'long');$('tShort').onclick=()=>setTool(tool==='short'?'cur':'short');
 
 /* ---------- แถบด้านบน ---------- */
 $('tfs').innerHTML=TF.map(([v,l])=>`<button data-tf="${v}">${l}</button>`).join('');
@@ -751,7 +905,7 @@ $('crossCb').onchange=()=>{cfg.cross[act]=$('crossCb').checked;save()};
 /* ---------- เครื่องมือวาด ---------- */
 $('tCur').onclick=()=>setTool('cur');
 $('tHl').onclick=()=>setTool(tool==='hl'?'cur':'hl');
-$('tDel').onclick=()=>{const s=cells[act].s;delete cfg.hlines[s];save();cells.forEach(c=>c.s===s&&c.lines())};
+$('tDel').onclick=()=>{const s=cells[act].s;delete cfg.hlines[s];cfg.draws&&delete cfg.draws[s];drawSel=null;save();cells.forEach(c=>{if(c.s===s){c.lines();c.draws.req?.()}})};
 
 /* ---------- แผงด้านขวา ---------- */
 const tab=w=>{$('tabW').classList.toggle('on',w);$('tabA').classList.toggle('on',!w);$('watchPane').hidden=!w;$('alertPane').hidden=w};
@@ -808,10 +962,10 @@ syncInputs();
 let db=null,user=null,stRef=null,pushT=null,mt5Hb=0,mt5Offs=[];
 const FB=window.FB_CONFIG&&window.firebase?window.FB_CONFIG:null;
 function schedulePush(){if(!user)return;clearTimeout(pushT);pushT=setTimeout(push,1500)}
-function push(){if(!stRef)return;stRef.set({t:localT,lays:JSON.stringify(LAY),hlines:JSON.stringify(cfg.hlines),alerts:JSON.stringify(alerts)}).catch(()=>{})}
+function push(){if(!stRef)return;stRef.set({t:localT,lays:JSON.stringify(LAY),hlines:JSON.stringify(cfg.hlines),draws:JSON.stringify(cfg.draws||{}),alerts:JSON.stringify(alerts)}).catch(()=>{})}
 function applyRemote(r){
   applying=true;
-  try{LAY=JSON.parse(r.lays);cfg.hlines=JSON.parse(r.hlines||'{}');alerts=JSON.parse(r.alerts||'[]').map(a=>({...a,s:mig(a.s)}));
+  try{LAY=JSON.parse(r.lays);cfg.hlines=JSON.parse(r.hlines||'{}');cfg.draws=JSON.parse(r.draws||'{}');alerts=JSON.parse(r.alerts||'[]').map(a=>({...a,s:mig(a.s)}));
     localT=r.t;SS('t',localT);SS('alerts',alerts);
     if(!LAY.list[LAY.cur])LAY.cur=Object.keys(LAY.list)[0];
     loadLayout(LAY.cur);renderAlerts();
