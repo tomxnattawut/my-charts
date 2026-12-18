@@ -436,7 +436,7 @@ class Ind{
     for(const h of out.hists||[]){const s=mk(h.key,LW.HistogramSeries,{...base});s.applyOptions({visible:vis});
       s.setData(c.d.map((b,i)=>h.data[i]==null?{time:b.time}:{time:b.time,value:h.data[i],color:h.colors?.[i]||'#787b86'}))}
     for(const l of out.lines||[]){const s=mk(l.key,LW.LineSeries,{...base,color:l.color,lineWidth:l.width||1});
-      s.applyOptions({color:l.color,lineWidth:l.width||1,visible:vis});
+      s.applyOptions({color:l.color,lineWidth:l.width||1,visible:vis,lineType:l.step?1:0});
       s.setData(c.d.map((b,i)=>l.data[i]==null?{time:b.time}:l.colors?{time:b.time,value:l.data[i],color:l.colors[i]}:{time:b.time,value:l.data[i]}))}
     for(const k in this.ser)if(!keep.has(k)){try{ch.removeSeries(this.ser[k])}catch(e){}delete this.ser[k]}
     const hk=JSON.stringify(out.hlines||[]),f=this.first();

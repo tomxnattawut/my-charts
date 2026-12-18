@@ -271,6 +271,7 @@
       ['useDowFilter', 'ใช้ Dow Structure Filter', 'bool', true],
       ['dowTF', 'Dow Filter TF #1', 'select', '1h', ['15m', '1h', '4h']],
       ['useDowTF2', 'ใช้ Filter TF #2 (TF กราฟ)', 'bool', true],
+      ['showEMA', 'แสดง EMA Fast / Slow (TF EMA) และ H1 EMA14', 'bool', true],
       ['showVWAP', 'แสดง VWAP', 'bool', true], ['showBands', 'แสดง ±SD', 'bool', true],
       ['showLabels', 'แสดง BUY / SELL', 'bool', true], ['showState', 'แสดง L-ZONE / B / S', 'bool', true],
       ['showDowPiv', 'แสดง HH / HL / LH / LL', 'bool', true], ['showDowZZ', 'แสดงเส้นสวิง', 'bool', true],
@@ -295,6 +296,7 @@
 
     // 1. HTF DATA (Non-Repaint)
     const m15 = sec(b, ctx, p.emaTF, x => { const c = col(x, 'close'); return { a: ema(c, p.emaFast), b: ema(c, p.emaSlow) }; });
+    const h1E = sec(b, ctx, '1h', x => ({ e: ema(col(x, 'close'), 14) }));
     const tdi = sec(b, ctx, '1h', x => { const r = rsi(col(x, 'close'), p.tdiRsi); return { f: sma(r, p.tdiFast), s: sma(r, p.tdiSlow) }; });
     const h1c = sec(b, ctx, '1h', x => {
       const k = sma(stoch(col(x, 'close'), col(x, 'high'), col(x, 'low'), p.h1K), p.h1Ks), d = sma(k, p.h1Ds), z = p.h1ZoneBy === '%K' ? k : d;
@@ -404,6 +406,9 @@
     }
 
     // PLOTS
+    if (p.showEMA) out.lines.push({ key: 'ef', name: 'EMA Fast (HTF)', color: '#ffeb3b', width: 1, step: 1, data: m15.a },
+      { key: 'es', name: 'EMA Slow (HTF)', color: '#2196f3', width: 1, step: 1, data: m15.b },
+      { key: 'e1h', name: 'H1 EMA14', color: '#9c27b0', width: 1, step: 1, data: h1E.e });
     if (p.showVWAP) out.lines.push({ key: 'vw', name: 'VWAP', width: 2, color: '#808080', data: vw.vw, colors: bias.map(v => (v === 1 ? '#00e676' : v === -1 ? '#ff5252' : '#808080')) });
     if (p.showBands) {
       const bc = bias.map(v => (v === 1 ? 'rgba(0,230,118,.6)' : 'rgba(255,82,82,.6)'));
