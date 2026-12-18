@@ -383,7 +383,7 @@ class Shapes{
     const ts=this.chart.timeScale(),s=this.series,vr=ts.getVisibleLogicalRange();if(!vr)return;
     const lo=vr.from-3,hi=vr.to+3,X=i=>ts.logicalToCoordinate(i),Y=p=>s.priceToCoordinate(p);
     for(const ind of this.cell.inds){
-      const o=ind.out;if(!o||ind.t.pane||ind.spec.vis===false)continue;
+      const o=ind.out;if(!o||ind.t.pane||!ind.on)continue;
       for(const f of o.fills||[]){
         for(let i=Math.max(1,Math.floor(lo));i<=Math.min(f.up.length-1,Math.ceil(hi));i++){
           const c=f.color[i];if(!c||f.color[i-1]!==c||f.up[i]==null||f.up[i-1]==null)continue;
@@ -425,13 +425,15 @@ class Shapes{
 class Ind{
   constructor(cell,spec){this.cell=cell;this.spec=spec;this.t=IND.types[spec.type];this.ser={};this.hl=[];this.hlKey='';this.out=null;this.fired=new Set()}
   get p(){return Object.assign(IND.defaults(this.spec.type),this.spec.p||{})}
+  get on(){return this.spec.vis!==false&&!cfg.charts[this.cell.i]?.hideAll}
   label(){return this.t.label(this.p)}
   first(){return Object.values(this.ser)[0]}
   paneIdx(){const s=this.first();return s?s.getPane().paneIndex():null}
   run(){
     const c=this.cell;if(!c.d.length)return;
+    if(!this.on&&this.t.pane){this.remove();this.out=null;return}
     let out;try{out=this.t.compute(c.d,this.p,c.ctx())||{}}catch(e){console.error(this.spec.type,e);out={}}
-    this.out=out;const vis=this.spec.vis!==false,ch=c.chart;
+    this.out=out;const vis=this.on,ch=c.chart;
     let pi=this.t.pane?this.paneIdx():0;const keep=new Set();
     const mk=(key,def,opts)=>{keep.add(key);let s=this.ser[key];
       if(!s){const fresh=pi==null;if(fresh)pi=ch.panes().length;s=ch.addSeries(def,opts,pi);this.ser[key]=s;pi=s.getPane().paneIndex();
@@ -451,7 +453,7 @@ class Ind{
     for(const sg of out.signals||[]){const t=c.d[sg.i]?.time;if(t==null||this.fired.has(t))continue;this.fired.add(t);
       if(c.live&&sg.i>=n-2)fire(`${nm(c.s)} ${tfl(c.tf)}: ${sg.text}`)}
   }
-  remove(){const ch=this.cell.chart;for(const k in this.ser){try{ch.removeSeries(this.ser[k])}catch(e){}}this.ser={};
+  remove(){const ch=this.cell.chart;for(const k in this.ser){try{ch.removeSeries(this.ser[k])}catch(e){}}this.ser={};this.hl=[];this.hlKey='';
     try{const ps=ch.panes();for(let k=ps.length-1;k>0;k--)if(!ps[k].getSeries().length)ch.removePane(k)}catch(e){}}
 }
 
@@ -490,7 +492,7 @@ class Cell{
         try{if(cfg.sync.range)ts.setVisibleRange({from:r.from,to:r.to});
         else{const lr=ts.getVisibleLogicalRange(),k=c.idx(r.to);if(!lr||k<0)return;const w=lr.to-lr.from;ts.setVisibleLogicalRange({from:k-w+gap,to:k+gap})}}catch(e){}});
       syncing=false});
-    ch.subscribeDblClick(p=>{if(tool!=='hl'&&p.point)this.setCollapsed(!cfg.charts[this.i].lgc)});   // ดับเบิลคลิกที่ว่าง = ซ่อน / แสดงรายชื่ออินดิเคเตอร์
+    ch.subscribeDblClick(p=>{if(tool!=='hl'&&p.point)this.toggleAll()});   // ดับเบิลคลิกที่ว่าง = ซ่อน / แสดงอินดิเคเตอร์ทั้งหมด
     ch.subscribeClick(p=>{if(tool!=='hl'||!p.point||p.paneIndex)return;const pr=this.c.coordinateToPrice(p.point.y);if(pr==null)return;
       (cfg.hlines[this.s]=cfg.hlines[this.s]||[]).push(+pr.toPrecision(8));save();cells.forEach(c=>c.s===this.s&&c.lines());setTool('cur')});
     this.htfTimer=setInterval(()=>{if(this.d.length)this.ensureHTF().then(n=>n&&this.calc())},30000);
@@ -534,8 +536,9 @@ class Cell{
     const up=b.close>=b.open,col=up?'var(--up)':'var(--dn)',ch=(b.close-b.open)/b.open*100;
     this.lgO.innerHTML=['O','H','L','C'].map((k,j)=>`<i>${k}</i><span style="color:${col}">${fmt([b.open,b.high,b.low,b.close][j])}</span>`).join(' ')+` <span style="color:${col}">${ch>=0?'+':''}${ch.toFixed(2)}%</span>`;
     for(const x of this.inds){const v=x.row?.querySelector('.v');if(!v)continue;
-      const vals=x.spec.vis===false?[]:(x.out?.legend?.(i)||[]);v.innerHTML=vals.map(o=>`<span style="color:${esc(o.c)}">${esc(o.t)}</span>`).join(' ')}
+      const vals=!x.on?[]:(x.out?.legend?.(i)||[]);v.innerHTML=vals.map(o=>`<span style="color:${esc(o.c)}">${esc(o.t)}</span>`).join(' ')}
   }
+  toggleAll(){const c=cfg.charts[this.i];c.hideAll=!c.hideAll;save();this.renderLegendRows();this.calc()}
   setCollapsed(v){cfg.charts[this.i].lgc=!!v;save();this.applyCollapsed()}
   applyCollapsed(){const v=!!cfg.charts[this.i].lgc,n=this.inds.length;this.el.classList.toggle('lgc',v);
     this.lgt.innerHTML=v?`<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg><span>${n}</span>`:'<svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg>';
@@ -543,7 +546,7 @@ class Cell{
   renderLegendRows(){
     this.il.innerHTML='';this.plg.innerHTML='';
     for(const x of this.inds){
-      const r=document.createElement('div');r.className='ir'+(x.spec.vis===false?' hid':'');x.row=r;
+      const r=document.createElement('div');r.className='ir'+(!x.on?' hid':'');x.row=r;
       r.innerHTML=`<span class="n"></span><span class="v num"></span><span class="bt">${x.t.pane?`<button data-a="up" title="ย้ายหน้าต่างขึ้น" aria-label="ย้ายขึ้น">${IC.up}</button><button data-a="dn" title="ย้ายหน้าต่างลง" aria-label="ย้ายลง">${IC.dn}</button>`:''}<button data-a="vis" title="ซ่อน / แสดง" aria-label="ซ่อนหรือแสดง">${x.spec.vis===false?IC.off:IC.eye}</button><button data-a="set" title="ตั้งค่า" aria-label="ตั้งค่า">${IC.gear}</button><button data-a="del" title="ลบ" aria-label="ลบอินดิเคเตอร์">${IC.del}</button></span>`;
       r.querySelector('.n').textContent=x.label();
       if(x.t.pane){const ex=document.createElement('button');ex.className='ex';ex.title='แสดงรายชื่ออินดิเคเตอร์';ex.setAttribute('aria-label','แสดงรายชื่ออินดิเคเตอร์');
@@ -579,7 +582,7 @@ class Cell{
       x.row.style.display='';x.row.style.top=(el.getBoundingClientRect().top-top0+4)+'px'}
   }
   renderPanels(){
-    const ps=this.inds.filter(x=>x.spec.vis!==false&&x.out?.panel).map(x=>x.out.panel);
+    const ps=this.inds.filter(x=>x.on&&x.out?.panel).map(x=>x.out.panel);
     const tr=(c,a)=>c&&c[0]==='#'?c.slice(0,7)+a:c;   // ตารางโปร่งแสง เห็นแท่งเทียนด้านหลัง
     this.dash.innerHTML=ps.map(P=>{const T=P.theme;
       return `<table style="background:${tr(T.bg,'4D')};border:1px solid ${tr(T.border,'59')}"><tr style="background:${tr(T.head,'73')}"><td style="color:${T.headTx}">${esc(P.title)}</td><td colspan="2" style="color:${T.dim};text-align:right">${esc(P.sub)}</td></tr>`+
