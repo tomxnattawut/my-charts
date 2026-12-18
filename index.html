@@ -213,7 +213,7 @@ form input,form .go{grid-column:1/-1}
 <div id="toasts"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@5.2.1/dist/lightweight-charts.standalone.production.js"></script>
-<script src="indicators.js?v=20261219a"></script>
+<script src="indicators.js?v=20261219b"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
@@ -802,6 +802,7 @@ function openSettings(cell,x,btn){
   pop.innerHTML=`<div class="gh">${esc(x.t.name)}</div><div class="sf"></div><div class="row"><button id="setDef">ค่าเริ่มต้น</button><button id="setOk" class="go">ตกลง</button></div>`;
   const sf=pop.querySelector('.sf');
   for(const [k,lab,typ,dv,opts] of x.t.params){
+    if(k==='#'){const g=document.createElement('div');g.className='gh';g.style.marginTop='8px';g.textContent=lab;sf.append(g);continue}
     const l=document.createElement('label'),s=document.createElement('span');s.textContent=lab;l.append(s);let inp;
     if(typ==='bool'){inp=document.createElement('input');inp.type='checkbox';inp.className='sw';inp.checked=!!p[k]}
     else if(typ==='select'){inp=document.createElement('select');opts.forEach(o=>{const op=document.createElement('option');op.value=o;op.textContent=o;inp.append(op)});inp.value=p[k]}

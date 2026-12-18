@@ -5,7 +5,7 @@
 //| คำนวณบนแท่ง M5 ที่ปิดแล้วเท่านั้น EA นี้ไม่เปิดหรือปิดออเดอร์ใด ๆ    |
 //+------------------------------------------------------------------+
 #property copyright "My Charts"
-#property version   "1.00"
+#property version   "1.10"
 #property strict
 
 enum ENUM_ZONE { ZONE_VWAP = 0, /*VWAP / ±SD*/ ZONE_EMA = 1, /*M15 EMA14*/ ZONE_ANY = 2 /*อันไหนก็ได้*/ };
@@ -24,7 +24,11 @@ input bool   AlertZone    = true;            // L-ZONE / S-ZONE
 input bool   AlertMacd    = false;           // B / S (MACD อ่อนแรง)
 input bool   AlertEntry   = true;            // BUY / SELL
 input group "ตัวกรอง (ค่าเดียวกับอินดิเคเตอร์)"
-input bool   UseTdiFilter     = true;        // H1 TDI
+input int    TdiRsi           = 14;          // H1 TDI: RSI Period
+input int    TdiFast          = 1;           // H1 TDI: RSI Price Line (Fast)
+input int    TdiSlow          = 9;           // H1 TDI: Trade Signal Line (Slow)
+input bool   UseTdiFilter     = false;       // H1 TDI: Use TDI Crossover Filter
+input int    H1K              = 9;           // H1 Stoch: %K Length
 input bool   UseH1StochFilter = true;        // H1 Stochastic
 input ENUM_H1M H1Mode         = H1_ZONE_KD;  // H1 Stoch: โหมดตัดสินเทรนด์
 input bool   H1Realtime       = true;        // H1 Stoch: Realtime (ไม่รอ H1 ปิด)
@@ -35,18 +39,21 @@ input int    VwapResetThai    = 6;           // VWAP ขึ้นวันให
 input double BandMult         = 1.0;         // Band (SD)
 input ENUM_PVE PriceVsEma     = PVE_BOTH;    // ราคาต้องอยู่เหนือ/ใต้ EMA
 input ENUM_ZONE ZoneSource    = ZONE_VWAP;   // โซน Pullback
-input bool   UseDowFilter     = true;        // Dow Structure Filter
+input bool   UseDowFilter     = false;       // Dow Structure Filter
 input ENUM_TIMEFRAMES DowTF   = PERIOD_H1;   // Dow Filter TF #1
 input bool   UseDowTF2        = true;        // Filter TF #2 (= M5)
+input double VwTol            = 0.1;         // VWAP Touch Tolerance %
+input int    StK              = 9;           // M5 Stoch: Length
+input double StOS             = 20;          // M5 Stoch: Oversold
+input double StOB             = 80;          // M5 Stoch: Overbought
 
 // ค่าคงที่ (ค่าเริ่มต้นของอินดิเคเตอร์)
 #define NA EMPTY_VALUE
-const int TDI_RSI = 13, TDI_FAST = 2, TDI_SLOW = 7, H1_K = 14, H1_KS = 3, H1_DS = 3;
+const int H1_KS = 3, H1_DS = 3;
 const double H1_OB = 80, H1_OS = 20;
 const int EMA_FAST = 14, EMA_SLOW = 60;
-const double VW_TOL = 0.05, PB_TOL = 0.20;
-const int ST_K = 14, ST_KS = 3, ST_VALID = 5;
-const double ST_OS = 30, ST_OB = 70;
+const double PB_TOL = 0.20;
+const int ST_KS = 3, ST_VALID = 5;
 const int M_FAST = 12, M_SLOW = 26, M_SIG = 9;
 const double STAR_RATIO = 0.35;
 const int MAX_WAIT = 48;
@@ -224,9 +231,9 @@ int Evaluate(string sym, double &px)
    double t1[], t2[], m15a[], m15b[];
    EMA(e.C, EMA_FAST, t1); EMA(e.C, EMA_SLOW, t2); MapHTF(b.T, e.T, t1, m15a); MapHTF(b.T, e.T, t2, m15b);
    double r[], tf_[], ts_[], tdiF[], tdiS[];
-   RSI(h.C, TDI_RSI, r); SMA(r, TDI_FAST, tf_); SMA(r, TDI_SLOW, ts_); MapHTF(b.T, h.T, tf_, tdiF); MapHTF(b.T, h.T, ts_, tdiS);
+   RSI(h.C, TdiRsi, r); SMA(r, TdiFast, tf_); SMA(r, TdiSlow, ts_); MapHTF(b.T, h.T, tf_, tdiF); MapHTF(b.T, h.T, ts_, tdiS);
    double hst[], hk[], hd[], hz[], hS[], h1c[];
-   STOCH(h.C, h.H, h.L, H1_K, hst); SMA(hst, H1_KS, hk); SMA(hk, H1_DS, hd);
+   STOCH(h.C, h.H, h.L, H1K, hst); SMA(hst, H1_KS, hk); SMA(hk, H1_DS, hd);
    ArrayResize(hS, h.n); int s0 = 0;
    for(int j = 0; j < h.n; j++) { s0 = H1State(s0, hk[j], j ? hk[j - 1] : NA, hk[j], j ? hk[j - 1] : NA, hd[j], j ? hd[j - 1] : NA); hS[j] = s0; }
    MapHTF(b.T, h.T, hS, h1c);
@@ -241,14 +248,14 @@ int Evaluate(string sym, double &px)
          bool newH = i > 0 && hr != ((long)b.T[i - 1] + off) / 3600;
          if(newH && !isna(curH))
          {
-            Push(hs, curH, H1_K - 1); Push(ls, curL, H1_K - 1);
+            Push(hs, curH, H1K - 1); Push(ls, curL, H1K - 1);
             if(!isna(lRaw)) Push(raws, lRaw, H1_KS - 1);
             if(!isna(lK)) Push(ks, lK, H1_DS - 1);
             st = lSt; zp = lZ; kp = lK; dp = lD; curH = b.H[i]; curL = b.L[i];
          }
          else { curH = isna(curH) ? b.H[i] : MathMax(curH, b.H[i]); curL = isna(curL) ? b.L[i] : MathMin(curL, b.L[i]); }
          double raw = NA, k = NA, d = NA;
-         if(ArraySize(hs) >= H1_K - 1)
+         if(ArraySize(hs) >= H1K - 1)
          {
             double hh = curH, ll = curL;
             for(int q = 0; q < ArraySize(hs); q++) { hh = MathMax(hh, hs[q]); ll = MathMin(ll, ls[q]); }
@@ -299,7 +306,7 @@ int Evaluate(string sym, double &px)
    }
    else ArrayCopy(xTr, cTr);
    // 3-5. M5
-   double stt[], m5K[]; STOCH(b.C, b.H, b.L, ST_K, stt); SMA(stt, ST_KS, m5K);
+   double stt[], m5K[]; STOCH(b.C, b.H, b.L, StK, stt); SMA(stt, ST_KS, m5K);
    double ef[], es[], mac[], sig[], mh[]; EMA(b.C, M_FAST, ef); EMA(b.C, M_SLOW, es); ArrayResize(mac, n);
    for(int i = 0; i < n; i++) mac[i] = (isna(ef[i]) || isna(es[i])) ? NA : ef[i] - es[i];
    EMA(mac, M_SIG, sig); ArrayResize(mh, n);
@@ -320,12 +327,12 @@ int Evaluate(string sym, double &px)
       bool dwL = !UseDowFilter || (xTr[i] == 1 && (!UseDowTF2 || cTr[i] == 1));
       bool dwS = !UseDowFilter || (xTr[i] == -1 && (!UseDowTF2 || cTr[i] == -1));
       bool longT = tdiL && stL && emL && vwL && dwL, shortT = tdiS_ && stS && emS && vwS && dwS;
-      if(!isna(m5K[i]) && m5K[i] <= ST_OS) lastOS = i;
-      if(!isna(m5K[i]) && m5K[i] >= ST_OB) lastOB = i;
+      if(!isna(m5K[i]) && m5K[i] <= StOS) lastOS = i;
+      if(!isna(m5K[i]) && m5K[i] >= StOB) lastOB = i;
       bool os = lastOS >= 0 && i - lastOS <= ST_VALID, ob = lastOB >= 0 && i - lastOB <= ST_VALID;
       bool wkL = i > 0 && !isna(mh[i]) && !isna(mh[i - 1]) && mh[i] < 0 && mh[i] > mh[i - 1];
       bool wkS = i > 0 && !isna(mh[i]) && !isna(mh[i - 1]) && mh[i] > 0 && mh[i] < mh[i - 1];
-      bool tVW = Touch(b, i, vw[i], VW_TOL), tUp = Touch(b, i, vu[i], VW_TOL), tDn = Touch(b, i, vd[i], VW_TOL);
+      bool tVW = Touch(b, i, vw[i], VwTol), tUp = Touch(b, i, vu[i], VwTol), tDn = Touch(b, i, vd[i], VwTol);
       bool zL = tUp || tVW || tDn, zS = tDn || tVW || tUp;
       bool tE = Touch(b, i, m15a[i], PB_TOL);
       bool pbL = ZoneSource == ZONE_VWAP ? zL : ZoneSource == ZONE_EMA ? tE : (zL || tE);

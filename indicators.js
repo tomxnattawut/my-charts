@@ -256,35 +256,62 @@
     name: 'MTF Pullback VWAP + TDI MACD PA V4.2', short: 'MTF Pullback V4.2', pane: false, heavy: true,
     needs: p => [p.emaTF, '1h', p.dowTF],
     params: [
-      ['useTdiFilter', 'H1 TDI: ใช้ตัวกรอง', 'bool', true],
-      ['useH1StochFilter', 'H1 Stoch: ใช้ตัวกรอง', 'bool', true],
-      ['h1Mode', 'H1 Stoch: โหมดตัดสินเทรนด์', 'select', 'Zone + K/D กลางโซน', ['Zone + K/D กลางโซน', 'Zone อย่างเดียว']],
-      ['h1Realtime', 'H1 Stoch: Realtime (ไม่รอ H1 ปิด)', 'bool', true],
-      ['emaTF', 'EMA Timeframe', 'select', '15m', ['5m', '15m', '1h', '4h']],
-      ['useEmaFilter', 'ใช้ EMA Fast > Slow', 'bool', true],
-      ['useVwapBias', 'ใช้ VWAP Bias', 'bool', true],
+      ['#', 'H1 TDI'],
+      ['tdiRsi', 'RSI Period', 'int', 14], ['tdiFast', 'RSI Price Line (Fast)', 'int', 1], ['tdiSlow', 'Trade Signal Line (Slow)', 'int', 9],
+      ['useTdiFilter', 'Use TDI Crossover Filter', 'bool', false],
+      ['#', 'H1 Stochastic Filter'],
+      ['h1K', '%K Length', 'int', 9], ['h1Ks', '%K Smoothing', 'int', 3], ['h1Ds', '%D Smoothing', 'int', 3],
+      ['useH1StochFilter', 'Use H1 Stochastic Filter', 'bool', true],
+      ['h1OB', 'H1 Overbought', 'float', 80], ['h1OS', 'H1 Oversold', 'float', 20],
+      ['h1ZoneBy', 'เส้นที่ใช้เช็คการตัดโซน', 'select', '%K', ['%K', '%D']],
+      ['h1Mode', 'โหมดตัดสินเทรนด์', 'select', 'Zone + K/D กลางโซน', ['Zone + K/D กลางโซน', 'Zone อย่างเดียว']],
+      ['h1Realtime', 'Realtime (ไม่รอ H1 ปิดแท่ง)', 'bool', true],
+      ['#', 'EMA (TF ใหญ่)'],
+      ['emaTF', 'EMA Timeframe', 'select', '15m', ['5m', '15m', '1h', '4h']], ['emaFast', 'EMA Fast', 'int', 14], ['emaSlow', 'EMA Slow', 'int', 60],
+      ['useEmaFilter', 'Use EMA Fast > EMA Slow Filter', 'bool', true],
+      ['#', 'VWAP Bias & Bands'],
+      ['useVwapBias', 'Use VWAP Bias Filter', 'bool', true],
       ['vwAnchor', 'VWAP เริ่มนับใหม่ทุก', 'select', 'Session', ['Session', 'Week', 'Month']],
       ['vwReset', 'VWAP ขึ้นวันใหม่ตอน (เวลาไทย)', 'int', 6],
       ['bandMult', 'Band (SD)', 'float', 1],
       ['priceVsEma', 'ราคาต้องอยู่เหนือ/ใต้ EMA', 'select', 'ทั้งสองเส้น', ['EMA Fast', 'EMA Slow', 'ทั้งสองเส้น']],
+      ['cancelDeep', 'ยกเลิก Bias เมื่อปิดทะลุ band ฝั่งตรงข้าม', 'bool', true],
+      ['#', 'Pullback Zone'],
       ['zoneSource', 'โซน Pullback', 'select', 'VWAP / ±SD', ['VWAP / ±SD', 'M15 EMA14', 'อันไหนก็ได้']],
-      ['useDowFilter', 'ใช้ Dow Structure Filter', 'bool', true],
-      ['dowTF', 'Dow Filter TF #1', 'select', '1h', ['15m', '1h', '4h']],
-      ['useDowTF2', 'ใช้ Filter TF #2 (TF กราฟ)', 'bool', true],
-      ['showEMA', 'แสดง EMA Fast / Slow (TF EMA)', 'bool', true],
-      ['showH1EMA', 'แสดง H1 EMA14', 'bool', false],
-      ['showVWAP', 'แสดง VWAP', 'bool', true], ['showBands', 'แสดง ±SD', 'bool', true],
-      ['showLabels', 'แสดง BUY / SELL', 'bool', true], ['showState', 'แสดง L-ZONE / B / S', 'bool', true],
-      ['showDowPiv', 'แสดง HH / HL / LH / LL', 'bool', true], ['showDowZZ', 'แสดงเส้นสวิง', 'bool', true],
-      ['showDowBOS', 'แสดง BOS / CHoCH', 'bool', true], ['showDowMark', 'มาร์ค ②H / ②L', 'bool', true],
-      ['showFib', 'แสดงฟิโบ', 'bool', true], ['showDash', 'แสดง Dashboard', 'bool', true],
-      ['alZone', 'แจ้งเตือน L-ZONE / S-ZONE (เฉพาะ M5)', 'bool', true], ['alMacd', 'แจ้งเตือน B / S (MACD อ่อนแรง, เฉพาะ M5)', 'bool', false], ['alEntry', 'แจ้งเตือน BUY / SELL', 'bool', true],
-      ['dashTheme', 'ธีม Dashboard', 'select', 'Minimal', ['Minimal', 'Space']]
+      ['useShallow', 'VWAP: ย่อตื้น แตะ band ฝั่งเทรนด์', 'bool', true], ['useMid', 'VWAP: แตะเส้น VWAP', 'bool', true],
+      ['useDeep', 'VWAP: ย่อลึก แตะ band ฝั่งตรงข้าม', 'bool', true],
+      ['vwTol', 'VWAP Touch Tolerance %', 'float', 0.1], ['pbTol', 'EMA14 Touch Tolerance %', 'float', 0.2],
+      ['#', 'M5 Stochastic'],
+      ['stK', 'Length', 'int', 9], ['stKs', 'K Smooth', 'int', 3], ['stDs', 'D Smooth', 'int', 3],
+      ['stOS', 'Oversold Threshold', 'float', 20], ['stOB', 'Overbought Threshold', 'float', 80], ['stValid', 'Stoch Valid M5 Bars', 'int', 5],
+      ['#', 'M5 MACD'],
+      ['mFast', 'Fast', 'int', 12], ['mSlow', 'Slow', 'int', 26], ['mSig', 'Signal', 'int', 9],
+      ['#', 'M5 Price Action'],
+      ['useEngulf', 'Use Engulfing', 'bool', true], ['useStar', 'Use Morning / Evening Star', 'bool', true], ['starRatio', 'Small Body Ratio', 'float', 0.35],
+      ['maxWait', 'Maximum M5 Waiting Bars', 'int', 48],
+      ['#', 'Dow Structure (STO Swing)'],
+      ['useDowFilter', 'Use Dow Structure Filter', 'bool', false],
+      ['dowTF', 'Filter TF #1 (TF ใหญ่)', 'select', '1h', ['15m', '1h', '4h']],
+      ['useDowTF2', 'ใช้ Filter TF #2 ร่วมด้วย (TF กราฟ)', 'bool', true],
+      ['dowK', 'STO %K Length', 'int', 9], ['dowKs', 'STO %K Smoothing', 'int', 3], ['dowDs', 'STO %D Smoothing', 'int', 3],
+      ['dowOB', 'STO Overbought', 'float', 80], ['dowOS', 'STO Oversold', 'float', 20],
+      ['dowZoneBy', 'เส้นที่ใช้เช็คโซน', 'select', '%K', ['%K', '%D']],
+      ['showDowPiv', 'Show HH / HL / LH / LL', 'bool', true], ['showDowZZ', 'Show Swing Lines', 'bool', true],
+      ['showDowBOS', 'Show BOS / CHoCH', 'bool', false], ['showDowMark', 'มาร์ค 2 High / 2 Low ของ TF #2', 'bool', true],
+      ['#', 'Fibonacci (จากสวิง Dow)'],
+      ['showFib', 'แสดงฟิโบ', 'bool', true], ['fibTrendOnly', 'วาดฟิโบเฉพาะฝั่งตามเทรนด์', 'bool', true],
+      ['fibTrendBy', 'เทรนด์ที่ใช้ตัดสิน', 'select', 'Filter #1 + #2', ['Filter #1 + #2', 'Filter #1', 'Display TF']],
+      ['fibE1', 'Entry 1', 'float', 0.382], ['fibE2', 'Entry 2', 'float', 0.5], ['fibE3', 'Entry 3', 'float', 0.618],
+      ['fibSL', 'SL level', 'float', 1], ['fibTP', 'TP level', 'float', 0], ['fibExt', 'ยื่นเส้นไปทางขวา (แท่ง)', 'int', 15],
+      ['#', 'Display'],
+      ['showVWAP', 'Show VWAP (สีตาม Bias)', 'bool', true], ['showBands', 'Show ±SD (เฉพาะตอนมี Bias)', 'bool', true],
+      ['showEMA', 'Show EMA Fast / Slow', 'bool', true], ['showH1EMA', 'Show H1 EMA14', 'bool', false],
+      ['showLabels', 'Show Signal Labels', 'bool', true], ['showState', 'Show Setup State Icons (Zone/MACD)', 'bool', true],
+      ['showDash', 'Show Dashboard', 'bool', true], ['dashTheme', 'Dashboard Theme', 'select', 'Space', ['Minimal', 'Space']],
+      ['#', 'แจ้งเตือน (ตอนเปิดหน้าเว็บ)'],
+      ['alZone', 'L-ZONE / S-ZONE (เฉพาะ M5)', 'bool', true], ['alMacd', 'B / S (MACD อ่อนแรง, เฉพาะ M5)', 'bool', false], ['alEntry', 'BUY / SELL', 'bool', true]
     ],
-    hidden: { tdiRsi: 13, tdiFast: 2, tdiSlow: 7, h1K: 14, h1Ks: 3, h1Ds: 3, h1OB: 80, h1OS: 20, h1ZoneBy: '%K', emaFast: 14, emaSlow: 60, cancelDeep: true,
-      useShallow: true, useMid: true, useDeep: true, vwTol: 0.05, pbTol: 0.2, stK: 14, stKs: 3, stOS: 30, stOB: 70, stValid: 5, mFast: 12, mSlow: 26, mSig: 9,
-      useEngulf: true, useStar: true, starRatio: 0.35, maxWait: 48, dowK: 9, dowKs: 3, dowDs: 3, dowOB: 80, dowOS: 20, dowZoneBy: '%K',
-      fibTrendOnly: true, fibTrendBy: 'Filter #1 + #2', fibE1: 0.382, fibE2: 0.5, fibE3: 0.618, fibSL: 1, fibTP: 0, fibExt: 15 },
+    hidden: {},
     label: () => 'MTF Pullback V4.2',
     compute: mtfPullback
   };
@@ -482,7 +509,7 @@
       let fibDir = 0, fibOn = false, fA = N, fB = N, fAi = N, touched = false, h1 = false, h2 = false, h3 = false, eBar = N, set = N;
       const fx = (a, bb, r) => bb + (a - bb) * r, hit = (px, lvl, d) => (d === 1 ? px <= lvl : px >= lvl);
       for (let i = 1; i < n; i++) {
-        const fibTrend = p.fibTrendBy === 'Filter #1' ? dowTrend[i] : dowTrend[i] === (p.useDowTF2 ? dow2Trend[i] : dowTrend[i]) ? dowTrend[i] : 0;
+        const fibTrend = p.fibTrendBy === 'Display TF' ? c.tr[i] : p.fibTrendBy === 'Filter #1' ? dowTrend[i] : dowTrend[i] === (p.useDowTF2 ? dow2Trend[i] : dowTrend[i]) ? dowTrend[i] : 0;
         const newHi = c.hC[i] !== nz(c.hC[i - 1], 0) && c.ph[i] != N, updHi = !newHi && c.hC[i] > 0 && (c.ph[i] !== c.ph[i - 1] || c.pht[i] !== c.pht[i - 1]);
         const newLo = c.lC[i] !== nz(c.lC[i - 1], 0) && c.pl[i] != N, updLo = !newLo && c.lC[i] > 0 && (c.pl[i] !== c.pl[i - 1] || c.plt[i] !== c.plt[i - 1]);
         let nd = 0;
@@ -736,7 +763,7 @@
     return out;
   }
 
-  API.defaults = type => { const t = API.types[type], o = {}; t.params.forEach(x => (o[x[0]] = x[3])); return o; };
+  API.defaults = type => { const t = API.types[type], o = {}; t.params.forEach(x => { if (x[0] !== '#') o[x[0]] = x[3]; }); return o; };
   API.ema = ema;
   window.IND = API;
 })();
