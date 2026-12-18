@@ -425,7 +425,7 @@ class Shapes{
 class Ind{
   constructor(cell,spec){this.cell=cell;this.spec=spec;this.t=IND.types[spec.type];this.ser={};this.hl=[];this.hlKey='';this.out=null;this.fired=new Set()}
   get p(){return Object.assign(IND.defaults(this.spec.type),this.spec.p||{})}
-  get on(){return this.spec.vis!==false&&!cfg.charts[this.cell.i]?.hideAll}
+  get on(){return this.spec.vis!==false&&!(this.t.pane&&cfg.charts[this.cell.i]?.hideAll)}   // ดับเบิลคลิกซ่อนเฉพาะหน้าต่างแยก
   label(){return this.t.label(this.p)}
   first(){return Object.values(this.ser)[0]}
   paneIdx(){const s=this.first();return s?s.getPane().paneIndex():null}
@@ -492,7 +492,7 @@ class Cell{
         try{if(cfg.sync.range)ts.setVisibleRange({from:r.from,to:r.to});
         else{const lr=ts.getVisibleLogicalRange(),k=c.idx(r.to);if(!lr||k<0)return;const w=lr.to-lr.from;ts.setVisibleLogicalRange({from:k-w+gap,to:k+gap})}}catch(e){}});
       syncing=false});
-    ch.subscribeDblClick(p=>{if(tool!=='hl'&&p.point)this.toggleAll()});   // ดับเบิลคลิกที่ว่าง = ซ่อน / แสดงอินดิเคเตอร์ทั้งหมด
+    ch.subscribeDblClick(p=>{if(tool!=='hl'&&p.point)this.toggleAll()});   // ดับเบิลคลิกที่ว่าง = ซ่อน / แสดงอินดิเคเตอร์หน้าต่างแยก
     ch.subscribeClick(p=>{if(tool!=='hl'||!p.point||p.paneIndex)return;const pr=this.c.coordinateToPrice(p.point.y);if(pr==null)return;
       (cfg.hlines[this.s]=cfg.hlines[this.s]||[]).push(+pr.toPrecision(8));save();cells.forEach(c=>c.s===this.s&&c.lines());setTool('cur')});
     this.htfTimer=setInterval(()=>{if(this.d.length)this.ensureHTF().then(n=>n&&this.calc())},30000);
