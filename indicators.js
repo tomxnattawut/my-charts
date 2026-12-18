@@ -271,7 +271,8 @@
       ['useDowFilter', 'ใช้ Dow Structure Filter', 'bool', true],
       ['dowTF', 'Dow Filter TF #1', 'select', '1h', ['15m', '1h', '4h']],
       ['useDowTF2', 'ใช้ Filter TF #2 (TF กราฟ)', 'bool', true],
-      ['showEMA', 'แสดง EMA Fast / Slow (TF EMA) และ H1 EMA14', 'bool', true],
+      ['showEMA', 'แสดง EMA Fast / Slow (TF EMA)', 'bool', true],
+      ['showH1EMA', 'แสดง H1 EMA14', 'bool', false],
       ['showVWAP', 'แสดง VWAP', 'bool', true], ['showBands', 'แสดง ±SD', 'bool', true],
       ['showLabels', 'แสดง BUY / SELL', 'bool', true], ['showState', 'แสดง L-ZONE / B / S', 'bool', true],
       ['showDowPiv', 'แสดง HH / HL / LH / LL', 'bool', true], ['showDowZZ', 'แสดงเส้นสวิง', 'bool', true],
@@ -407,8 +408,8 @@
 
     // PLOTS
     if (p.showEMA) out.lines.push({ key: 'ef', name: 'EMA Fast (HTF)', color: '#ffeb3b', width: 1, step: 1, data: m15.a },
-      { key: 'es', name: 'EMA Slow (HTF)', color: '#2196f3', width: 1, step: 1, data: m15.b },
-      { key: 'e1h', name: 'H1 EMA14', color: '#9c27b0', width: 1, step: 1, data: h1E.e });
+      { key: 'es', name: 'EMA Slow (HTF)', color: '#2196f3', width: 1, step: 1, data: m15.b });
+    if (p.showH1EMA) out.lines.push({ key: 'e1h', name: 'H1 EMA14', color: '#9c27b0', width: 1, step: 1, data: h1E.e });
     if (p.showVWAP) out.lines.push({ key: 'vw', name: 'VWAP', width: 2, color: '#808080', data: vw.vw, colors: bias.map(v => (v === 1 ? '#00e676' : v === -1 ? '#ff5252' : '#808080')) });
     if (p.showBands) {
       const bc = bias.map(v => (v === 1 ? 'rgba(0,230,118,.6)' : 'rgba(255,82,82,.6)'));
