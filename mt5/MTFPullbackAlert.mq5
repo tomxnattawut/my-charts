@@ -123,8 +123,8 @@ void MapHTF(const datetime &ct[], const datetime &ht[], const double &arr[], dou
    }
 }
 
-struct Bars { datetime T[]; double O[], H[], L[], C[], V[]; int n; };
-bool LoadBars(string sym, ENUM_TIMEFRAMES tf, int cnt, Bars &b)
+struct BarSet { datetime T[]; double O[], H[], L[], C[], V[]; int n; };
+bool LoadBars(string sym, ENUM_TIMEFRAMES tf, int cnt, BarSet &b)
 {
    MqlRates r[]; ArraySetAsSeries(r, false);
    int n = CopyRates(sym, tf, 0, cnt, r); if(n < 100) return false;
@@ -134,7 +134,7 @@ bool LoadBars(string sym, ENUM_TIMEFRAMES tf, int cnt, Bars &b)
 }
 
 // Dow Structure (STO Swing) — ต้องการแค่ทิศเทรนด์
-void DowTrend(const Bars &b, double &tro[])
+void DowTrend(const BarSet &b, double &tro[])
 {
    int n = b.n; ArrayResize(tro, n);
    double sk[], sd[], st[]; STOCH(b.C, b.H, b.L, DOW_K, st); SMA(st, DOW_KS, sk); SMA(sk, DOW_DS, sd);
@@ -217,7 +217,7 @@ long GmtOffset() { double d = (double)(TimeGMT() - TimeTradeServer()); return (l
 //| คำนวณสัญญาณของแท่ง M5 ที่เพิ่งปิด  flags: 1=L-ZONE 2=S-ZONE 4=B 8=S 16=BUY 32=SELL
 int Evaluate(string sym, double &px)
 {
-   Bars b, e, h;
+   BarSet b, e, h;
    if(!LoadBars(sym, PERIOD_M5, BARS_M5, b) || !LoadBars(sym, EmaTF, BARS_HTF, e) || !LoadBars(sym, PERIOD_H1, BARS_HTF, h)) return -1;
    int n = b.n; long off = GmtOffset();
    // 1. HTF
@@ -294,7 +294,7 @@ int Evaluate(string sym, double &px)
    DowTrend(b, cTr);
    if(PeriodSeconds(DowTF) > PeriodSeconds(PERIOD_M5))
    {
-      Bars x; if(!LoadBars(sym, DowTF, BARS_HTF, x)) return -1;
+      BarSet x; if(!LoadBars(sym, DowTF, BARS_HTF, x)) return -1;
       double tt[]; DowTrend(x, tt); MapHTF(b.T, x.T, tt, xTr);
    }
    else ArrayCopy(xTr, cTr);
@@ -365,7 +365,7 @@ int Evaluate(string sym, double &px)
    if(se[i]) f |= 32;
    return f;
 }
-bool Touch(const Bars &b, int i, double lvl, double tol) { return !isna(lvl) && b.H[i] >= lvl * (1 - tol / 100) && b.L[i] <= lvl * (1 + tol / 100); }
+bool Touch(const BarSet &b, int i, double lvl, double tol) { return !isna(lvl) && b.H[i] >= lvl * (1 - tol / 100) && b.L[i] <= lvl * (1 + tol / 100); }
 void Push(double &a[], double v, int m)
 {
    int s = ArraySize(a); ArrayResize(a, s + 1); a[s] = v;
