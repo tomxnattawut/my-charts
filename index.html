@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>กราฟเทรดของฉัน</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0b0e14;--panel:#121722;--line:#232a3a;--ink:#e6e9ef;--mute:#8b95a7;--acc:#f5c542;--up:#26a69a;--dn:#ef5350;--e2:#4aa3ff;--rsi:#c084fc;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 "IBM Plex Sans Thai",system-ui,sans-serif;overflow-x:clip}
+button,select,input{font:inherit;color:var(--ink);background:#1a2030;border:1px solid var(--line);border-radius:6px;padding:4px 8px}
+button{cursor:pointer}button.on{background:var(--acc);color:#111;border-color:var(--acc);font-weight:600}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--panel)}
+.top h1{font-size:18px;margin:0;font-weight:700}
+.top h1 span{color:var(--acc)}
+.grp{display:flex;gap:6px;align-items:center;color:var(--mute);font-size:13px}
+.grp input{width:56px;font-size:14px}
+.src{margin-left:auto;color:var(--mute);font-size:12px}
+</style>
+<div class="top">
+  <h1>กราฟเทรด<span>ของฉัน</span></h1>
+  <div class="grp">จอ <button data-l="1">1</button><button data-l="2">2</button><button data-l="4">4</button></div>
+  <div class="grp"><span style="color:var(--acc)">EMA</span><input id="ema1" type="number" min="2" max="500"><span style="color:var(--e2)">EMA</span><input id="ema2" type="number" min="2" max="500"><span style="color:var(--rsi)">RSI</span><input id="rsiN" type="number" min="2" max="100"></div>
+  <button id="notif">เปิดแจ้งเตือนบนเครื่อง</button>
+  <div class="src">ข้อมูลเรียลไทม์จาก Binance · PAXGUSDT = โทเคนทองคำ ใช้ดูทองแทนชั่วคราว</div>
+</div>
+
+<style>
+.main{display:grid;grid-template-columns:minmax(0,1fr) 300px;height:calc(100vh - 54px)}
+#grid{display:grid;gap:1px;background:var(--line)}
+#grid.g1{grid-template-columns:1fr}
+#grid.g2{grid-template-columns:1fr 1fr}
+#grid.g4{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr}
+.cell{display:flex;flex-direction:column;background:var(--bg);position:relative}
+.cell header{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;padding:6px 8px;border-bottom:1px solid var(--line)}
+.cell .sym{font-weight:700}
+.tfs{display:flex;gap:2px}.tfs button{padding:2px 7px;font-size:13px}
+.px{font-size:17px;font-variant-numeric:tabular-nums}
+.chg{font-size:13px}
+.lg{font-size:12px;color:var(--mute)}
+.x{font-size:12px;color:var(--mute);display:flex;gap:4px;align-items:center;margin-left:auto}
+.ch{flex:1;position:relative;min-height:0}
+.st{position:absolute;inset:44px 0 0;display:grid;place-items:center;margin:0;color:var(--mute);pointer-events:none}
+@media(max-width:860px){.main{grid-template-columns:1fr;height:auto}#grid.g2,#grid.g4{grid-template-columns:1fr;grid-template-rows:none}.cell{height:440px}}
+</style>
+<div class="main">
+<div id="grid"></div>
+
+<style>
+aside{border-left:1px solid var(--line);background:var(--panel);padding:12px;overflow-y:auto}
+aside h2{font-size:16px;margin:0 0 8px}
+form{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:12px}
+form input{grid-column:1/-1}form button{grid-column:1/-1;background:var(--acc);color:#111;font-weight:600;border:0;padding:8px}
+.al{list-style:none;margin:0 0 16px;padding:0}
+.al li{display:flex;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px}
+.al li span{flex:1}.al li.done{color:var(--mute);text-decoration:line-through}
+.al li button{padding:0 8px;font-size:13px}
+.empty{color:var(--mute);font-size:13px}
+.log{font-size:13px;color:var(--mute)}
+@media(max-width:860px){aside{border-left:0;border-top:1px solid var(--line)}}
+</style>
+<aside>
+  <h2>แจ้งเตือนราคา</h2>
+  <form id="af">
+    <select id="as"></select>
+    <select id="ad"><option value="up">ขึ้นถึง ≥</option><option value="down">ลงถึง ≤</option></select>
+    <input id="ap" type="number" step="any" placeholder="ราคา" required>
+    <button>เพิ่มแจ้งเตือน</button>
+  </form>
+  <ul class="al" id="alist"></ul>
+  <h2>ประวัติแจ้งเตือน</h2>
+  <div class="log" id="log"><p class="empty">ยังไม่มี</p></div>
+</aside>
+</div>
+
+<style>
+#toasts{position:fixed;right:12px;bottom:12px;display:grid;gap:8px;z-index:9;max-width:min(360px,calc(100vw - 24px))}
+.toast{background:var(--acc);color:#111;padding:10px 14px;border-radius:8px;font-weight:600;box-shadow:0 6px 24px #0008;cursor:pointer}
+</style>
+<div id="toasts"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+<script>
+{
+const TF=[['1m','1m'],['5m','M5'],['15m','M15'],['1h','H1'],['4h','H4'],['1d','D1']];
+const SYMS=['BTCUSDT','ETHUSDT','SOLUSDT','BNBUSDT','XRPUSDT','DOGEUSDT','PAXGUSDT'];
+const TZ=-new Date().getTimezoneOffset()*60;
+const REST=['https://api.binance.com','https://data-api.binance.vision'];
+const WS='wss://stream.binance.com:9443';
+const $=id=>document.getElementById(id);
+const LS=k=>{try{return JSON.parse(localStorage.getItem('tc_'+k))}catch(e){return null}};
+const SS=(k,v)=>{try{localStorage.setItem('tc_'+k,JSON.stringify(v))}catch(e){}};
+const tfl=v=>TF.find(t=>t[0]===v)[1];
+const fmt=p=>p>=1000?p.toLocaleString('en-US',{maximumFractionDigits:2}):p>=1?p.toFixed(4).replace(/0+$/,'').replace(/\.$/,''):p.toPrecision(5);
+
+const def={layout:4,charts:[{s:'BTCUSDT',tf:'1h'},{s:'BTCUSDT',tf:'5m'},{s:'ETHUSDT',tf:'1h'},{s:'PAXGUSDT',tf:'1h'}],ind:{ema1:14,ema2:60,rsi:14},cross:[false,false,false,false]};
+const cfg=Object.assign({},def,LS('cfg')||{});
+let alerts=LS('alerts')||[];
+let logs=LS('logs')||[];
+const lastPx={};
+const save=()=>SS('cfg',cfg);
+
+async function klines(s,tf){
+  for(const h of REST){
+    try{const r=await fetch(`${h}/api/v3/klines?symbol=${s}&interval=${tf}&limit=600`);
+      if(r.ok)return (await r.json()).map(k=>({time:k[0]/1000+TZ,open:+k[1],high:+k[2],low:+k[3],close:+k[4]}));
+    }catch(e){}
+  }
+  throw new Error('load');
+}
+function ema(d,n){const o=[],a=2/(n+1);let e;d.forEach((b,i)=>{e=i?b.close*a+e*(1-a):b.close;if(i>=n-1)o.push({time:b.time,value:e})});return o}
+function rsi(d,n){const o=[];let g=0,l=0;
+  for(let i=1;i<d.length;i++){const c=d[i].close-d[i-1].close,u=Math.max(c,0),w=Math.max(-c,0);
+    if(i<=n){g+=u/n;l+=w/n}else{g=(g*(n-1)+u)/n;l=(l*(n-1)+w)/n}
+    if(i>=n)o.push({time:d[i].time,value:l===0?100:100-100/(1+g/l)})}
+  return o}
+
+/* ---------- แจ้งเตือน ---------- */
+let actx;
+addEventListener('pointerdown',()=>{try{actx=actx||new AudioContext();actx.resume()}catch(e){}},{once:true});
+function beep(){try{actx=actx||new AudioContext();const t0=actx.currentTime;[0,.2,.4].forEach(t=>{const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=880;g.gain.setValueAtTime(.25,t0+t);g.gain.exponentialRampToValueAtTime(.001,t0+t+.16);o.connect(g).connect(actx.destination);o.start(t0+t);o.stop(t0+t+.17)})}catch(e){}}
+function fire(msg){
+  const t=document.createElement('div');t.className='toast';t.textContent='🔔 '+msg;t.onclick=()=>t.remove();
+  $('toasts').append(t);setTimeout(()=>t.remove(),15000);beep();
+  try{if(window.Notification&&Notification.permission==='granted')new Notification('แจ้งเตือนเทรด',{body:msg})}catch(e){}
+  logs.unshift({m:msg,t:Date.now()});logs=logs.slice(0,30);SS('logs',logs);renderLog();
+}
+function renderLog(){
+  const el=$('log');el.textContent='';
+  if(!logs.length){el.innerHTML='<p class="empty">ยังไม่มี</p>';return}
+  logs.forEach(l=>{const p=document.createElement('p');p.style.margin='0 0 6px';p.textContent=new Date(l.t).toLocaleString('th-TH',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+' · '+l.m;el.append(p)});
+}
+function renderAlerts(){
+  const ul=$('alist');ul.textContent='';
+  if(!alerts.length){ul.innerHTML='<li class="empty">ยังไม่มีแจ้งเตือน</li>';return}
+  alerts.forEach((a,i)=>{const li=document.createElement('li');if(a.done)li.className='done';
+    const sp=document.createElement('span');sp.textContent=`${a.s} ${a.dir==='up'?'≥':'≤'} ${fmt(a.p)}`;
+    const b=document.createElement('button');b.textContent='ลบ';b.setAttribute('aria-label','ลบแจ้งเตือน');
+    b.onclick=()=>{alerts.splice(i,1);SS('alerts',alerts);renderAlerts();alertWS()};
+    li.append(sp,b);ul.append(li)});
+}
+function checkPrice(s,p){
+  lastPx[s]=p;let ch=false;
+  for(const a of alerts){if(a.done||a.s!==s)continue;
+    if(a.dir==='up'?p>=a.p:p<=a.p){a.done=Date.now();ch=true;fire(`${s} ${a.dir==='up'?'ขึ้นถึง':'ลงถึง'} ${fmt(a.p)} (ตอนนี้ ${fmt(p)})`)}}
+  if(ch){SS('alerts',alerts);renderAlerts();alertWS()}
+}
+let aws;
+function alertWS(){
+  const old=aws;aws=null;old?.close();
+  const syms=[...new Set(alerts.filter(a=>!a.done).map(a=>a.s.toLowerCase()))];
+  if(!syms.length)return;
+  const ws=new WebSocket(`${WS}/stream?streams=`+syms.map(s=>s+'@miniTicker').join('/'));aws=ws;
+  ws.onmessage=m=>{const t=JSON.parse(m.data).data;if(t)checkPrice(t.s,+t.c)};
+  ws.onclose=()=>{if(aws===ws)setTimeout(()=>{if(aws===ws)alertWS()},3000)};
+}
+
+/* ---------- กราฟ ---------- */
+const grid=$('grid');
+let cells=[];
+class Cell{
+  constructor(i){
+    this.i=i;const c=cfg.charts[i];this.s=c.s;this.tf=c.tf;this.req=0;this.d=[];
+    const el=this.el=document.createElement('section');el.className='cell';
+    el.innerHTML=`<header><select class="sym" aria-label="สัญลักษณ์">${SYMS.map(s=>`<option>${s}</option>`).join('')}</select>
+      <div class="tfs">${TF.map(([v,l])=>`<button data-tf="${v}">${l}</button>`).join('')}</div>
+      <b class="px">–</b><span class="chg" title="เทียบราคาเปิดของแท่งปัจจุบัน"></span>
+      <span class="lg"><span style="color:var(--acc)">EMA${cfg.ind.ema1}</span> <span style="color:var(--e2)">EMA${cfg.ind.ema2}</span> <span style="color:var(--rsi)">RSI${cfg.ind.rsi}</span></span>
+      <label class="x"><input type="checkbox" class="cross"> แจ้ง EMA ตัด</label></header>
+      <div class="ch"></div><p class="st">กำลังโหลด…</p>`;
+    grid.append(el);
+    this.st=el.querySelector('.st');this.pxEl=el.querySelector('.px');this.chgEl=el.querySelector('.chg');
+    const sel=el.querySelector('.sym');sel.value=this.s;
+    sel.onchange=()=>{this.s=sel.value;cfg.charts[i].s=this.s;save();this.load()};
+    el.querySelectorAll('[data-tf]').forEach(b=>b.onclick=()=>{this.tf=b.dataset.tf;cfg.charts[i].tf=this.tf;save();this.marks();this.load()});
+    const cb=el.querySelector('.cross');cb.checked=!!cfg.cross[i];this.cross=cb.checked;
+    cb.onchange=()=>{this.cross=cb.checked;cfg.cross[i]=cb.checked;save()};
+    this.marks();
+    const ch=this.chart=LightweightCharts.createChart(el.querySelector('.ch'),{autoSize:true,
+      layout:{background:{color:'transparent'},textColor:'#8b95a7',fontFamily:'IBM Plex Sans Thai, sans-serif'},
+      grid:{vertLines:{color:'#161c28'},horzLines:{color:'#161c28'}},
+      rightPriceScale:{borderColor:'#232a3a',scaleMargins:{top:.06,bottom:.3}},
+      timeScale:{borderColor:'#232a3a',timeVisible:true,rightOffset:6},crosshair:{mode:0}});
+    this.c=ch.addCandlestickSeries({upColor:'#26a69a',downColor:'#ef5350',wickUpColor:'#26a69a',wickDownColor:'#ef5350',borderVisible:false});
+    const ln={lineWidth:2,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false};
+    this.e1=ch.addLineSeries({...ln,color:'#f5c542'});
+    this.e2=ch.addLineSeries({...ln,color:'#4aa3ff'});
+    this.r=ch.addLineSeries({priceScaleId:'rsi',color:'#c084fc',lineWidth:1,priceLineVisible:false});
+    ch.priceScale('rsi').applyOptions({scaleMargins:{top:.76,bottom:.02}});
+    this.r.createPriceLine({price:70,color:'#ef535099',lineStyle:2,lineWidth:1,axisLabelVisible:false});
+    this.r.createPriceLine({price:30,color:'#26a69a99',lineStyle:2,lineWidth:1,axisLabelVisible:false});
+    this.load();
+  }
+  marks(){this.el.querySelectorAll('[data-tf]').forEach(b=>b.classList.toggle('on',b.dataset.tf===this.tf))}
+  async load(){
+    const id=++this.req;this.closeWS();this.st.textContent='กำลังโหลด…';this.st.hidden=false;
+    try{const d=await klines(this.s,this.tf);if(id!==this.req)return;
+      this.d=d;this.draw();this.chart.timeScale().scrollToRealTime();this.st.hidden=true;this.open();
+    }catch(e){if(id===this.req)this.st.textContent='โหลดข้อมูลไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองเลือกใหม่'}
+  }
+  draw(){const d=this.d;this.c.setData(d);this.e1.setData(ema(d,cfg.ind.ema1));this.e2.setData(ema(d,cfg.ind.ema2));this.r.setData(rsi(d,cfg.ind.rsi));this.head()}
+  head(){const b=this.d.at(-1);if(!b)return;this.pxEl.textContent=fmt(b.close);
+    const p=(b.close-b.open)/b.open*100;this.chgEl.textContent=(p>=0?'+':'')+p.toFixed(2)+'%';this.chgEl.style.color=p>=0?'var(--up)':'var(--dn)'}
+  open(){
+    const ws=new WebSocket(`${WS}/ws/${this.s.toLowerCase()}@kline_${this.tf}`);this.ws=ws;
+    ws.onmessage=m=>{const k=JSON.parse(m.data).k;if(!k)return;
+      const b={time:k.t/1000+TZ,open:+k.o,high:+k.h,low:+k.l,close:+k.c},d=this.d,L=d.at(-1);
+      if(L&&L.time===b.time)d[d.length-1]=b;else if(!L||b.time>L.time){d.push(b);if(d.length>1500)d.shift()}else return;
+      this.c.update(b);
+      const a=ema(d,cfg.ind.ema1),e=ema(d,cfg.ind.ema2),r=rsi(d,cfg.ind.rsi);
+      if(a.length)this.e1.update(a.at(-1));if(e.length)this.e2.update(e.at(-1));if(r.length)this.r.update(r.at(-1));
+      this.head();checkPrice(this.s,b.close);
+      if(k.x)this.crossCheck(a,e);
+    };
+    ws.onclose=()=>{if(this.ws===ws)setTimeout(()=>{if(this.ws===ws)this.open()},3000)};
+  }
+  crossCheck(a,b){if(!this.cross||a.length<2||b.length<2)return;
+    const p=a.at(-2).value-b.at(-2).value,n=a.at(-1).value-b.at(-1).value,t=`${this.s} ${tfl(this.tf)}: EMA${cfg.ind.ema1}`;
+    if(p<=0&&n>0)fire(`${t} ตัดขึ้น EMA${cfg.ind.ema2}`);else if(p>=0&&n<0)fire(`${t} ตัดลง EMA${cfg.ind.ema2}`)}
+  closeWS(){const w=this.ws;this.ws=null;w?.close()}
+  destroy(){this.req++;this.closeWS();this.chart.remove();this.el.remove()}
+}
+function build(){
+  cells.forEach(c=>c.destroy());cells=[];
+  grid.className='g'+cfg.layout;
+  for(let i=0;i<cfg.layout;i++)cells.push(new Cell(i));
+  document.querySelectorAll('[data-l]').forEach(b=>b.classList.toggle('on',+b.dataset.l===cfg.layout));
+}
+document.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{cfg.layout=+b.dataset.l;save();build()});
+
+/* ---------- ตั้งค่าอินดิเคเตอร์ ---------- */
+[['ema1','ema1'],['ema2','ema2'],['rsiN','rsi']].forEach(([id,k])=>{const inp=$(id);inp.value=cfg.ind[k];
+  inp.onchange=()=>{const v=Math.round(+inp.value);if(v>=2&&v<=500){cfg.ind[k]=v;save();build()}else inp.value=cfg.ind[k]}});
+
+/* ---------- ฟอร์มแจ้งเตือน ---------- */
+$('as').innerHTML=SYMS.map(s=>`<option>${s}</option>`).join('');
+const ph=()=>{const p=lastPx[$('as').value];$('ap').placeholder=p?'ราคา (ตอนนี้ '+fmt(p)+')':'ราคา'};
+$('as').onchange=ph;setInterval(ph,3000);
+$('af').onsubmit=e=>{e.preventDefault();const p=+$('ap').value;if(!(p>0))return;
+  alerts.push({s:$('as').value,dir:$('ad').value,p});SS('alerts',alerts);$('ap').value='';renderAlerts();alertWS()};
+$('notif').onclick=async()=>{
+  if(!window.Notification){$('notif').textContent='เบราว์เซอร์นี้ไม่รองรับ';return}
+  try{const r=await Notification.requestPermission();$('notif').textContent=r==='granted'?'แจ้งเตือนบนเครื่อง: เปิดแล้ว':'ใช้เสียง + ป๊อปอัปในหน้าแทน'}catch(e){}
+};
+if(window.Notification&&Notification.permission==='granted')$('notif').textContent='แจ้งเตือนบนเครื่อง: เปิดแล้ว';
+
+build();renderAlerts();renderLog();alertWS();
+}
+</script>
+</body>
+</html>
