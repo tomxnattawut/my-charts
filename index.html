@@ -76,7 +76,7 @@ svg{display:block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-wi
 .plg .ir{position:absolute;left:10px;pointer-events:auto;display:flex;align-items:center;gap:6px;font-size:12px;padding:0 4px;border-radius:4px;text-shadow:0 0 3px var(--bg)}
 .dash{position:absolute;right:72px;top:8px;z-index:3;display:grid;gap:6px;pointer-events:none}
 .dash table{border-collapse:collapse;font-size:11px;border-radius:4px;overflow:hidden}
-.dash td{padding:2px 7px;white-space:nowrap}
+.dash td{padding:2px 7px;white-space:nowrap;text-shadow:0 0 3px #131722,0 0 2px #131722}
 @media(max-width:860px){.dash{display:none}}
 .st{position:absolute;inset:0;display:grid;place-items:center;margin:0;color:var(--mute);pointer-events:none;z-index:2}
 @media(max-width:860px){
@@ -566,8 +566,9 @@ class Cell{
   }
   renderPanels(){
     const ps=this.inds.filter(x=>x.spec.vis!==false&&x.out?.panel).map(x=>x.out.panel);
+    const tr=(c,a)=>c&&c[0]==='#'?c.slice(0,7)+a:c;   // ตารางโปร่งแสง เห็นแท่งเทียนด้านหลัง
     this.dash.innerHTML=ps.map(P=>{const T=P.theme;
-      return `<table style="background:${T.bg};border:1px solid ${T.border}"><tr style="background:${T.head}"><td style="color:${T.headTx}">${esc(P.title)}</td><td colspan="2" style="color:${T.dim};text-align:right">${esc(P.sub)}</td></tr>`+
+      return `<table style="background:${tr(T.bg,'4D')};border:1px solid ${tr(T.border,'59')}"><tr style="background:${tr(T.head,'73')}"><td style="color:${T.headTx}">${esc(P.title)}</td><td colspan="2" style="color:${T.dim};text-align:right">${esc(P.sub)}</td></tr>`+
         (P.banner?`<tr><td colspan="3" style="text-align:center;color:${P.banner[1]};background:${P.banner[2]}">${esc(P.banner[0])}</td></tr>`:'')+
         P.rows.map(r=>r.length===1?`<tr><td colspan="3" style="color:${T.sec}">${esc(r[0])}</td></tr>`:
           `<tr><td style="color:${T.lab}">${esc(r[0])}</td><td style="color:${r[2]};background:${r[3]};text-align:center">${esc(r[1])}</td><td style="color:${T.dim};text-align:right">${esc(r[4])}</td></tr>`).join('')+'</table>'}).join('');
