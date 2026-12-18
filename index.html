@@ -213,7 +213,7 @@ form input,form .go{grid-column:1/-1}
 <div id="toasts"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@5.2.1/dist/lightweight-charts.standalone.production.js"></script>
-<script src="indicators.js?v=20261219b"></script>
+<script src="indicators.js?v=20261219c"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
@@ -665,7 +665,7 @@ class Cell{
     this.renderLegendRows();
     this.load();
   }
-  ctx(){return {tf:this.tf,sym:nm(this.s),fmt,htf:tf=>this.htf[tf]?.bars||null}}
+  ctx(){return {tf:this.tf,sym:nm(this.s),kind:src(this.s)==='bn'?'crypto':'mkt',fmt,htf:tf=>this.htf[tf]?.bars||null}}
   async ensureHTF(force){
     const want=new Set();for(const x of this.inds)(x.t.needs?.(x.p)||[]).forEach(tf=>{if(IND.TFS[tf]>IND.TFS[this.tf])want.add(tf)});
     let got=0;const s=this.s,tf0=this.tf;

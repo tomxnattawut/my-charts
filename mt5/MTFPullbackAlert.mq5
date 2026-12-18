@@ -5,11 +5,12 @@
 //| คำนวณบนแท่ง M5 ที่ปิดแล้วเท่านั้น EA นี้ไม่เปิดหรือปิดออเดอร์ใด ๆ    |
 //+------------------------------------------------------------------+
 #property copyright "My Charts"
-#property version   "1.10"
+#property version   "1.20"
 #property strict
 
 enum ENUM_ZONE { ZONE_VWAP = 0, /*VWAP / ±SD*/ ZONE_EMA = 1, /*M15 EMA14*/ ZONE_ANY = 2 /*อันไหนก็ได้*/ };
 enum ENUM_PVE  { PVE_FAST = 0, /*EMA Fast*/ PVE_SLOW = 1, /*EMA Slow*/ PVE_BOTH = 2 /*ทั้งสองเส้น*/ };
+enum ENUM_SESS { SESS_NY18 = 0, /*นิวยอร์ก 18:00*/ SESS_NY17 = 1, /*นิวยอร์ก 17:00*/ SESS_UTC = 2, /*UTC 00:00 (07:00 ไทย)*/ SESS_THAI = 3 /*เวลาไทยที่กำหนด*/ };
 enum ENUM_H1M  { H1_ZONE_KD = 0, /*Zone + K/D กลางโซน*/ H1_ZONE_ONLY = 1 /*Zone อย่างเดียว*/ };
 
 input group "Telegram"
@@ -35,7 +36,8 @@ input bool   H1Realtime       = true;        // H1 Stoch: Realtime (ไม่ร
 input ENUM_TIMEFRAMES EmaTF   = PERIOD_M15;  // EMA Timeframe
 input bool   UseEmaFilter     = true;        // EMA Fast > Slow
 input bool   UseVwapBias      = true;        // VWAP Bias
-input int    VwapResetThai    = 6;           // VWAP ขึ้นวันใหม่ตอน (เวลาไทย)
+input ENUM_SESS VwapSess      = SESS_NY18;   // VWAP เริ่มวันใหม่ตาม
+input int    VwapResetThai    = 6;           // เวลาไทยที่กำหนด (ชั่วโมง)
 input double BandMult         = 1.0;         // Band (SD)
 input ENUM_PVE PriceVsEma     = PVE_BOTH;    // ราคาต้องอยู่เหนือ/ใต้ EMA
 input ENUM_ZONE ZoneSource    = ZONE_VWAP;   // โซน Pullback
@@ -218,6 +220,25 @@ int H1State(int st, double z, double zP, double k, double kP, double d, double d
    return r;
 }
 
+// เวลานิวยอร์ก (เลื่อนตามเวลาออมแสง)
+int NyOff(long utc)
+{
+   MqlDateTime t; TimeToStruct((datetime)utc, t); int y = t.year;
+   MqlDateTime a; a.year = y; a.mon = 3; a.day = 8; a.hour = 0; a.min = 0; a.sec = 0;
+   datetime m8 = StructToTime(a); TimeToStruct(m8, a); long st = (long)m8 + ((7 - a.day_of_week) % 7) * 86400 + 7 * 3600;
+   MqlDateTime b; b.year = y; b.mon = 11; b.day = 1; b.hour = 0; b.min = 0; b.sec = 0;
+   datetime n1 = StructToTime(b); TimeToStruct(n1, b); long en = (long)n1 + ((7 - b.day_of_week) % 7) * 86400 + 6 * 3600;
+   return (utc >= st && utc < en) ? -4 : -5;
+}
+long SessDay(long utc)
+{
+   double v;
+   if(VwapSess == SESS_UTC) v = (double)utc;
+   else if(VwapSess == SESS_NY18) v = (double)(utc + NyOff(utc) * 3600 + 6 * 3600);
+   else if(VwapSess == SESS_NY17) v = (double)(utc + NyOff(utc) * 3600 + 7 * 3600);
+   else v = (double)(utc + 7 * 3600 - VwapResetThai * 3600);
+   return (long)MathFloor(v / 86400.0);
+}
 long GmtOffset() { double d = (double)(TimeGMT() - TimeTradeServer()); return (long)(MathRound(d / 900.0) * 900.0); }
 
 //+------------------------------------------------------------------+
@@ -277,8 +298,7 @@ int Evaluate(string sym, double &px)
       double sV = 0, sPV = 0, sP2V = 0; long key = -1;
       for(int i = 0; i < n; i++)
       {
-         long u = (long)b.T[i] + off + 7 * 3600 - VwapResetThai * 3600;
-         long k = (long)MathFloor((double)u / 86400.0);
+         long k = SessDay((long)b.T[i] + off);
          if(k != key) { key = k; sV = 0; sPV = 0; sP2V = 0; }
          double src = (b.H[i] + b.L[i] + b.C[i]) / 3, vol = b.V[i] > 0 ? b.V[i] : 1;
          sV += vol; sPV += src * vol; sP2V += src * src * vol;

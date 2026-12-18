@@ -110,21 +110,37 @@
   };
   API.types.vwap = {
     name: 'VWAP', pane: false,
-    params: [['anchor', 'เริ่มนับใหม่ทุก', 'select', 'Session', ['Session', 'Week', 'Month']], ['reset', 'ขึ้นวันใหม่ตอน (เวลาไทย)', 'int', 6],
+    params: [['anchor', 'เริ่มนับใหม่ทุก', 'select', 'Session', ['Session', 'Week', 'Month']], ['sess', 'VWAP เริ่มวันใหม่ตาม', 'select', 'อัตโนมัติ', ['อัตโนมัติ', 'UTC 00:00 (07:00 ไทย)', 'นิวยอร์ก 18:00', 'นิวยอร์ก 17:00', 'เวลาไทยที่กำหนด']], ['reset', 'เวลาไทยที่กำหนด (ชั่วโมง)', 'int', 6],
       ['mult', 'Band (SD)', 'float', 1], ['bands', 'แสดง ±SD', 'bool', true], ['color', 'สี', 'color', '#2962ff']],
     label: p => `VWAP ${p.anchor}`,
-    compute(b, p) {
-      const v = vwap(b, p);
+    compute(b, p, ctx) {
+      const v = vwap(b, p, ctx);
       const lines = [{ key: 'v', color: p.color, width: 2, data: v.vw }];
       if (p.bands) lines.push({ key: 'u', color: alpha(p.color, 0.5), width: 1, data: v.up }, { key: 'd', color: alpha(p.color, 0.5), width: 1, data: v.dn });
       return { lines, legend: i => [{ t: f2(v.vw[i]), c: p.color }] };
     }
   };
-  function vwap(b, p) {
+  // เวลานิวยอร์ก (เลื่อนตามเวลาออมแสง: อาทิตย์ที่ 2 ของ มี.ค. ถึงอาทิตย์แรกของ พ.ย.)
+  function nyOff(utc) {
+    const y = new Date(utc * 1000).getUTCFullYear(), dow = (m, d) => new Date(Date.UTC(y, m, d)).getUTCDay();
+    const st = Date.UTC(y, 2, 8 + ((7 - dow(2, 8)) % 7), 7) / 1000, en = Date.UTC(y, 10, 1 + ((7 - dow(10, 1)) % 7), 6) / 1000;
+    return utc >= st && utc < en ? -4 : -5;
+  }
+  // เลขวันของ session: อัตโนมัติ = คริปโตเริ่ม 00:00 UTC, ตลาดอื่น (MT5 / หุ้น / ทอง) เริ่ม 18:00 นิวยอร์ก
+  function sessDay(utc, p, kind) {
+    let m = p.sess || 'เวลาไทยที่กำหนด';
+    if (m === 'อัตโนมัติ') m = kind === 'crypto' ? 'UTC 00:00 (07:00 ไทย)' : 'นิวยอร์ก 18:00';
+    if (m === 'UTC 00:00 (07:00 ไทย)') return Math.floor(utc / 86400);
+    if (m === 'นิวยอร์ก 18:00') return Math.floor((utc + nyOff(utc) * 3600 + 6 * 3600) / 86400);
+    if (m === 'นิวยอร์ก 17:00') return Math.floor((utc + nyOff(utc) * 3600 + 7 * 3600) / 86400);
+    return Math.floor((utc + 7 * 3600 - (p.reset || 0) * 3600) / 86400);
+  }
+  API.sessDay = sessDay;
+  function vwap(b, p, ctx) {
     const n = b.length, vw = new Array(n).fill(N), up = vw.slice(), dn = vw.slice();
     let sV = 0, sPV = 0, sP2V = 0, key = N;
     for (let i = 0; i < n; i++) {
-      const u = b[i].time - API.TZ + 7 * 3600 - (p.reset || 0) * 3600, day = Math.floor(u / 86400);
+      const utc = b[i].time - API.TZ, day = sessDay(utc, p, ctx && ctx.kind), u = utc;
       const k = p.anchor === 'Week' ? Math.floor((day + 3) / 7) : p.anchor === 'Month' ? (() => { const d = new Date(u * 1000); return d.getUTCFullYear() * 12 + d.getUTCMonth(); })() : day;
       if (k !== key) { key = k; sV = 0; sPV = 0; sP2V = 0; }
       const src = (b[i].high + b[i].low + b[i].close) / 3, vol = b[i].volume > 0 ? b[i].volume : 1;
@@ -272,7 +288,8 @@
       ['#', 'VWAP Bias & Bands'],
       ['useVwapBias', 'Use VWAP Bias Filter', 'bool', true],
       ['vwAnchor', 'VWAP เริ่มนับใหม่ทุก', 'select', 'Session', ['Session', 'Week', 'Month']],
-      ['vwReset', 'VWAP ขึ้นวันใหม่ตอน (เวลาไทย)', 'int', 6],
+      ['sess', 'VWAP เริ่มวันใหม่ตาม', 'select', 'อัตโนมัติ', ['อัตโนมัติ', 'UTC 00:00 (07:00 ไทย)', 'นิวยอร์ก 18:00', 'นิวยอร์ก 17:00', 'เวลาไทยที่กำหนด']],
+      ['vwReset', 'เวลาไทยที่กำหนด (ชั่วโมง)', 'int', 6],
       ['bandMult', 'Band (SD)', 'float', 1],
       ['priceVsEma', 'ราคาต้องอยู่เหนือ/ใต้ EMA', 'select', 'ทั้งสองเส้น', ['EMA Fast', 'EMA Slow', 'ทั้งสองเส้น']],
       ['cancelDeep', 'ยกเลิก Bias เมื่อปิดทะลุ band ฝั่งตรงข้าม', 'bool', true],
@@ -363,7 +380,7 @@
     const h1St = h1RT ? rtSt : h1c.st;
 
     // 2. VWAP BIAS
-    const vw = vwap(b, { anchor: p.vwAnchor, reset: p.vwReset, mult: p.bandMult });
+    const vw = vwap(b, { anchor: p.vwAnchor, sess: p.sess, reset: p.vwReset, mult: p.bandMult }, ctx);
     const bias = new Array(n).fill(0); let vb = 0;
     for (let i = 0; i < n; i++) {
       const ea = m15.a[i], eb = m15.b[i], c = C[i];
