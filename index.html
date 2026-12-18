@@ -42,6 +42,7 @@ svg{display:block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-wi
   <button id="indBtn"><b style="font-style:italic">ƒx</b> อินดิเคเตอร์</button>
   <span class="sep"></span>
   <div id="lays"></div>
+  <button id="layBtn" class="symb" aria-label="เลย์เอาต์และการซิงก์"><span><span id="layName">เลย์เอาต์หลัก</span><small style="display:block;color:var(--blue);font-size:11px;font-weight:400;line-height:1">บันทึกอัตโนมัติ</small></span><svg viewBox="0 0 24 24" style="width:14px"><path d="M6 9l6 6 6-6"/></svg></button>
   <span class="sep"></span>
   <button id="alBtn" aria-label="แจ้งเตือน"><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg></button>
 </header>
@@ -141,6 +142,15 @@ form input,form .go{grid-column:1/-1}
 .pop .sl small{color:var(--mute)}
 .pop .gh{color:var(--mute);font-size:12px;padding:8px 8px 2px}
 #symQ{width:100%}
+.sw{appearance:none;-webkit-appearance:none;width:36px;height:20px;border-radius:10px;background:#363a45;position:relative;cursor:pointer;border:0;padding:0;flex:none}
+.sw:checked{background:#d1d4dc}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:#131722;transition:left .15s}
+.sw:checked::after{left:19px}
+.pop .row{display:flex;gap:6px;margin-top:6px}.pop .row>*{flex:1}
+.pop .row button{border:1px solid var(--ln)}
+.pop .ly{display:flex;justify-content:space-between;width:100%;text-align:left;padding:8px}
+.pop .ly.cur{color:var(--blue)}
+.pop hr{border:0;border-top:1px solid var(--ln);margin:8px 0}
 #toasts{position:fixed;right:12px;bottom:12px;display:grid;gap:8px;z-index:9;max-width:min(360px,calc(100vw - 24px))}
 .toast{background:var(--pn);border-left:4px solid var(--blue);padding:10px 14px;border-radius:4px;box-shadow:0 6px 24px #000a;cursor:pointer}
 </style>
@@ -154,6 +164,7 @@ form input,form .go{grid-column:1/-1}
   <label><span style="color:var(--rsi)">RSI</span><input id="rsiN" type="number" min="2" max="100"></label>
   <label><span>แจ้งเตือนเมื่อ EMA ตัดกัน<br><small style="color:var(--mute)">เฉพาะกราฟที่เลือก</small></span><input id="crossCb" type="checkbox" style="width:20px;height:20px"></label>
 </div>
+<div class="pop" id="layPop" hidden></div>
 <div id="toasts"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
@@ -190,12 +201,18 @@ const symOpts=()=>groups().map(([g,l])=>`<optgroup label="${g}">${l.map(s=>`<opt
 
 const def={layout:4,charts:[{s:'bn:BTCUSDT',tf:'1h'},{s:'bn:BTCUSDT',tf:'5m'},{s:'bbs:NVDAXUSDT',tf:'1h'},{s:'bn:PAXGUSDT',tf:'1h'}],ind:{ema1:14,ema2:60,rsi:14},cross:[false,false,false,false],hlines:{}};
 const cfg=Object.assign({},def,LS('cfg')||{});
+def.sync={sym:false,tf:false,cross:true,time:false,range:false};
+const pick=()=>JSON.parse(JSON.stringify({layout:cfg.layout,charts:cfg.charts,ind:cfg.ind,cross:cfg.cross,sync:cfg.sync}));
+let LAY=LS('lays');
+if(LAY&&LAY.list&&LAY.list[LAY.cur])Object.assign(cfg,JSON.parse(JSON.stringify(LAY.list[LAY.cur])));
+cfg.sync=Object.assign({},def.sync,cfg.sync||{});
 cfg.charts=cfg.charts.map(c=>({...c,s:mig(c.s)}));
 cfg.hlines=Object.fromEntries(Object.entries(cfg.hlines||{}).map(([k,v])=>[mig(k),v]));
 let alerts=(LS('alerts')||[]).map(a=>({...a,s:mig(a.s)})),logs=LS('logs')||[];
 const tick={};
-let act=0,tool='cur';
-const save=()=>SS('cfg',cfg);
+let act=0,tool='cur',syncing=false,driver=null;
+if(!LAY||!LAY.list||!LAY.list[LAY.cur])LAY={cur:'l1',list:{l1:{name:'เลย์เอาต์หลัก'}}};
+const save=()=>{SS('cfg',cfg);LAY.list[LAY.cur]={name:LAY.list[LAY.cur].name,...pick()};SS('lays',LAY)};
 save();SS('alerts',alerts);
 
 /* ---------- ข้อมูล ---------- */
@@ -309,7 +326,8 @@ class Cell{
     el.innerHTML=`<div class="lg"><div class="t"></div><div class="o num"></div><div class="e num"></div></div><div class="ch"></div><p class="st">กำลังโหลด…</p>`;
     grid.append(el);
     this.lgT=el.querySelector('.lg .t');this.lgO=el.querySelector('.lg .o');this.lgE=el.querySelector('.lg .e');this.st=el.querySelector('.st');this.box=el.querySelector('.ch');
-    el.addEventListener('pointerdown',()=>setAct(i),true);
+    el.addEventListener('pointerdown',()=>{driver=this;setAct(i)},true);
+    for(const ev of ['pointerenter','wheel','touchstart'])el.addEventListener(ev,()=>driver=this,{passive:true});
     const ch=this.chart=LightweightCharts.createChart(this.box,{autoSize:true,
       layout:{background:{color:'#131722'},textColor:'#b2b5be',fontSize:12,fontFamily:'-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif'},
       grid:{vertLines:{color:'#1e222d'},horzLines:{color:'#1e222d'}},
@@ -325,7 +343,18 @@ class Cell{
     ch.priceScale('rsi').applyOptions({scaleMargins:{top:.76,bottom:.02},borderColor:'#2a2e39'});
     this.r.createPriceLine({price:70,color:'#787b8688',lineStyle:2,lineWidth:1,axisLabelVisible:false});
     this.r.createPriceLine({price:30,color:'#787b8688',lineStyle:2,lineWidth:1,axisLabelVisible:false});
-    ch.subscribeCrosshairMove(p=>{this.hover=!!(p&&p.time);this.legend(p)});
+    ch.subscribeCrosshairMove(p=>{this.hover=!!(p&&p.time);this.legend(p);
+      if(syncing||!cfg.sync.cross||driver!==this)return;syncing=true;
+      cells.forEach(c=>{if(c===this)return;const k=p&&p.time?c.idx(p.time):-1;
+        if(k>=0){const b=c.d[k];c.chart.setCrosshairPosition(b.close,b.time,c.c)}else c.chart.clearCrosshairPosition()});
+      syncing=false});
+    ch.timeScale().subscribeVisibleTimeRangeChange(r=>{
+      if(syncing||driver!==this||!r||!this.d.length||!(cfg.sync.time||cfg.sync.range))return;syncing=true;
+      const dl=ch.timeScale().getVisibleLogicalRange(),gap=dl?Math.max(0,dl.to-(this.d.length-1)):0;
+      cells.forEach(c=>{if(c===this||!c.d.length)return;const ts=c.chart.timeScale();
+        try{if(cfg.sync.range)ts.setVisibleRange({from:r.from,to:r.to});
+        else{const lr=ts.getVisibleLogicalRange(),k=c.idx(r.to);if(!lr||k<0)return;const w=lr.to-lr.from;ts.setVisibleLogicalRange({from:k-w+gap,to:k+gap})}}catch(e){}});
+      syncing=false});
     ch.subscribeClick(p=>{if(tool!=='hl'||!p.point)return;const pr=this.c.coordinateToPrice(p.point.y);if(pr==null)return;
       (cfg.hlines[this.s]=cfg.hlines[this.s]||[]).push(+pr.toPrecision(8));save();cells.forEach(c=>c.s===this.s&&c.lines());setTool('cur')});
     this.load();
@@ -341,6 +370,7 @@ class Cell{
       this.chart.timeScale().scrollToRealTime();this.st.hidden=true;this.legend();this.open();
     }catch(e){if(id===this.req)this.st.textContent='โหลดข้อมูลไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองเลือกใหม่'}
   }
+  idx(t){const d=this.d;let lo=0,hi=d.length-1,r=-1;while(lo<=hi){const m=(lo+hi)>>1;if(d[m].time<=t){r=m;lo=m+1}else hi=m-1}return r}
   lines(){this.hl.forEach(l=>this.c.removePriceLine(l));this.hl=(cfg.hlines[this.s]||[]).map(p=>this.c.createPriceLine({price:p,color:'#2962ff',lineWidth:1,lineStyle:0,axisLabelVisible:true}))}
   legend(p){
     let b,e1,e2,r;
@@ -393,8 +423,8 @@ function build(){
 function setAct(i){act=i;cells.forEach((c,k)=>c.el.classList.toggle('act',k===i));const c=cells[i];if(!c)return;
   $('symTxt').textContent=nm(c.s);$('tfs').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.tf===c.tf));
   $('crossCb').checked=!!cfg.cross[i];paintWL()}
-function setSym(s){const c=cells[act];c.s=s;cfg.charts[act].s=s;save();c.load();setAct(act);closePops()}
-function setTF(tf){const c=cells[act];c.tf=tf;cfg.charts[act].tf=tf;save();c.load();setAct(act)}
+function setSym(s){(cfg.sync.sym?cells:[cells[act]]).forEach(c=>{if(c.s===s&&c!==cells[act])return;c.s=s;cfg.charts[c.i].s=s;c.load()});save();setAct(act);closePops()}
+function setTF(tf){(cfg.sync.tf?cells:[cells[act]]).forEach(c=>{if(c.tf===tf&&c!==cells[act])return;c.tf=tf;cfg.charts[c.i].tf=tf;c.load()});save();setAct(act)}
 function setTool(t){tool=t;$('tCur').classList.toggle('on',t==='cur');$('tHl').classList.toggle('on',t==='hl');cells.forEach(c=>c.box.classList.toggle('draw',t==='hl'))}
 
 /* ---------- แถบด้านบน ---------- */
@@ -403,7 +433,7 @@ $('tfs').querySelectorAll('button').forEach(b=>b.onclick=()=>setTF(b.dataset.tf)
 $('lays').innerHTML=[1,2,4].map(n=>`<button data-l="${n}" aria-label="${n} กราฟ"><svg viewBox="0 0 24 24">${SVGL[n]}</svg></button>`).join('');
 $('lays').querySelectorAll('button').forEach(b=>b.onclick=()=>{cfg.layout=+b.dataset.l;save();build()});
 
-function closePops(){$('symPop').hidden=true;$('indPop').hidden=true}
+function closePops(){$('symPop').hidden=true;$('indPop').hidden=true;$('layPop').hidden=true}
 function openPop(pop,btn){const was=!pop.hidden;closePops();if(was)return;const r=btn.getBoundingClientRect();
   pop.hidden=false;pop.style.top=(r.bottom+4)+'px';pop.style.left=Math.max(8,Math.min(r.left,innerWidth-pop.offsetWidth-8))+'px'}
 function symList(){const q=$('symQ').value.trim().toUpperCase();
@@ -413,7 +443,7 @@ function symList(){const q=$('symQ').value.trim().toUpperCase();
 $('symBtn').onclick=()=>{$('symQ').value='';symList();openPop($('symPop'),$('symBtn'));if(!$('symPop').hidden)$('symQ').focus()};
 $('symQ').oninput=symList;
 $('indBtn').onclick=()=>openPop($('indPop'),$('indBtn'));
-addEventListener('pointerdown',e=>{if(!e.target.closest('.pop,#symBtn,#indBtn'))closePops()});
+addEventListener('pointerdown',e=>{if(!e.target.closest('.pop,#symBtn,#indBtn,#layBtn'))closePops()});
 addEventListener('keydown',e=>{if(e.key==='Escape'){closePops();setTool('cur')}});
 [['ema1','ema1'],['ema2','ema2'],['rsiN','rsi']].forEach(([id,k])=>{const inp=$(id);inp.value=cfg.ind[k];
   inp.onchange=()=>{const v=Math.round(+inp.value);if(v>=2&&v<=500){cfg.ind[k]=v;save();cells.forEach(c=>c.load())}else inp.value=cfg.ind[k]}});
@@ -437,6 +467,43 @@ $('notif').onclick=async()=>{
   try{const r=await Notification.requestPermission();$('notif').textContent=r==='granted'?'แจ้งเตือนบนเครื่อง: เปิดแล้ว':'ใช้เสียง + ป๊อปอัปในหน้าแทน'}catch(e){}
 };
 if(window.Notification&&Notification.permission==='granted')$('notif').textContent='แจ้งเตือนบนเครื่อง: เปิดแล้ว';
+
+/* ---------- เลย์เอาต์ ---------- */
+const SYNC=[['sym','สัญลักษณ์'],['tf','Timeframe'],['cross','Crosshair'],['time','เวลา (เลื่อนตาม)'],['range','ช่วงวันที่ (ซูมตาม)']];
+let delArm=false;
+function syncInputs(){$('ema1').value=cfg.ind.ema1;$('ema2').value=cfg.ind.ema2;$('rsiN').value=cfg.ind.rsi;$('layName').textContent=LAY.list[LAY.cur].name}
+function loadLayout(id){
+  LAY.cur=id;const L=JSON.parse(JSON.stringify(LAY.list[id]));
+  if(L.layout){cfg.layout=L.layout;cfg.charts=L.charts.map(c=>({...c,s:mig(c.s)}));cfg.ind=L.ind;cfg.cross=L.cross;cfg.sync=Object.assign({},def.sync,L.sync||{})}
+  act=0;syncInputs();build();save();renderLayPop();
+}
+function renderLayPop(){
+  const p=$('layPop');delArm=false;
+  p.innerHTML='<div class="gh">ซิงก์ในเลย์เอาต์</div>'+SYNC.map(([k,l])=>`<label><span>${l}</span><input type="checkbox" class="sw" data-k="${k}"${cfg.sync[k]?' checked':''}></label>`).join('')+
+    '<hr><div class="gh">เลย์เอาต์ที่บันทึกไว้</div><div id="layList"></div>'+
+    '<div class="row"><input id="layNew" placeholder="ชื่อเลย์เอาต์" aria-label="ชื่อเลย์เอาต์"></div>'+
+    '<div class="row"><button id="layAdd">บันทึกเป็นเลย์เอาต์ใหม่</button></div>'+
+    '<div class="row"><button id="layRen">เปลี่ยนชื่อ</button><button id="layDel">ลบเลย์เอาต์นี้</button></div>';
+  const ll=$('layList');
+  Object.entries(LAY.list).forEach(([id,L])=>{const b=document.createElement('button');b.className='ly'+(id===LAY.cur?' cur':'');
+    const n=document.createElement('span');n.textContent=L.name;const m=document.createElement('small');m.textContent=(L.layout||cfg.layout)+' กราฟ'+(id===LAY.cur?' · ใช้อยู่':'');
+    b.append(n,m);b.onclick=()=>{if(id!==LAY.cur)loadLayout(id)};ll.append(b)});
+  p.querySelectorAll('.sw').forEach(x=>x.onchange=()=>{const k=x.dataset.k;cfg.sync[k]=x.checked;
+    if(k==='range'&&x.checked)cfg.sync.time=false;if(k==='time'&&x.checked)cfg.sync.range=false;
+    save();
+    if(x.checked&&k==='sym')setSym(cells[act].s);if(x.checked&&k==='tf')setTF(cells[act].tf);
+    if(!x.checked&&k==='cross')cells.forEach(c=>c.chart.clearCrosshairPosition());
+    p.querySelectorAll('.sw').forEach(y=>y.checked=!!cfg.sync[y.dataset.k])});
+  const nameIn=()=>$('layNew').value.trim().slice(0,40);
+  $('layAdd').onclick=()=>{const n=nameIn()||('เลย์เอาต์ '+(Object.keys(LAY.list).length+1));const id='l'+Date.now();
+    LAY.list[id]={name:n,...pick()};LAY.cur=id;save();syncInputs();renderLayPop()};
+  $('layRen').onclick=()=>{const n=nameIn();if(!n){$('layNew').focus();return}LAY.list[LAY.cur].name=n;save();syncInputs();renderLayPop()};
+  $('layDel').onclick=()=>{if(Object.keys(LAY.list).length<2){$('layDel').textContent='ต้องมีอย่างน้อย 1 เลย์เอาต์';return}
+    if(!delArm){delArm=true;$('layDel').textContent='กดอีกครั้งเพื่อลบ';return}
+    delete LAY.list[LAY.cur];loadLayout(Object.keys(LAY.list)[0])};
+}
+$('layBtn').onclick=()=>{renderLayPop();openPop($('layPop'),$('layBtn'))};
+syncInputs();
 
 const lists=()=>{buildWL();$('as').innerHTML=symOpts()};
 lists();build();renderAlerts();renderLog();hubBN();pollBB();setInterval(pollBB,5000);
