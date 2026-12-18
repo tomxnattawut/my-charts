@@ -223,8 +223,17 @@ let wlFlag=false;
 function onTick(s,p,o){tick[s]={p,o:o||tick[s]?.o};checkPrice(s,p);if(!wlFlag){wlFlag=true;requestAnimationFrame(()=>{wlFlag=false;paintWL()})}}
 function hubBN(){const ws=new WebSocket(`${WS}/stream?streams=`+CRYPTO.map(s=>s.toLowerCase()+'@miniTicker').join('/'));
   ws.onmessage=m=>{const t=JSON.parse(m.data).data;if(t)onTick(t.s,+t.c,+t.o)};ws.onclose=()=>setTimeout(hubBN,3000)}
-function hubBB(){const ws=bbSocket(STOCKS.map(s=>'tickers.'+s[0]),j=>{const t=j.data;if(t.lastPrice)onTick(t.symbol,+t.lastPrice,t.prevPrice24h?+t.prevPrice24h:0)});
-  ws.addEventListener('close',()=>setTimeout(hubBB,3000))}
+/* หุ้น: ดึงราคา 24 ชม. ผ่าน REST ทุก 5 วินาที (ทางเดียวกับที่กราฟโหลดได้) */
+async function pollBB(){
+  await Promise.all(STOCKS.map(async([s])=>{
+    for(const h of BB_REST){
+      try{const r=await fetch(`${h}/v5/market/tickers?category=spot&symbol=${s}`);if(!r.ok)continue;
+        const t=(await r.json()).result?.list?.[0];if(t&&t.lastPrice){onTick(s,+t.lastPrice,+t.prevPrice24h||0);break}
+      }catch(e){}
+    }
+  }));
+}
+function hubBB(){pollBB();setInterval(pollBB,5000)}
 
 function buildWL(){
   const row=s=>`<tr class="r" data-s="${s}"><td>${nm(s)}</td><td class="num" data-p>–</td><td class="num" data-c>–</td></tr>`;
