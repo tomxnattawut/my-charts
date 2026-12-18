@@ -73,6 +73,11 @@ svg{display:block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-wi
 @media (hover:none){.ir .bt{display:inline-flex}}
 .ir .bt button{padding:2px 3px;line-height:0}.ir .bt svg{width:15px;height:15px}
 .plg{position:absolute;inset:0;pointer-events:none;z-index:3}
+.lgt{pointer-events:auto;display:inline-flex;align-items:center;gap:4px;margin-top:2px;padding:2px 6px;border:1px solid var(--ln);border-radius:4px;background:rgba(19,23,34,.8);font-size:12px;color:var(--ink)}
+.lgt[hidden]{display:none}.lgt svg{width:14px;height:14px}
+.cell.lgc .il{display:none}
+.ir .ex{display:none;padding:2px 4px;border:1px solid var(--ln);border-radius:4px;background:rgba(19,23,34,.8);line-height:0}.ir .ex svg{width:14px;height:14px}
+.cell.lgc .plg .ir>*:not(.ex){display:none}.cell.lgc .plg .ir .ex{display:inline-flex}.cell.lgc .plg .ir:hover{background:none}
 .plg .ir{position:absolute;left:10px;pointer-events:auto;display:flex;align-items:center;gap:6px;font-size:12px;padding:0 4px;border-radius:4px;text-shadow:0 0 3px var(--bg)}
 .dash{position:absolute;right:72px;top:8px;z-index:3;display:grid;gap:6px;pointer-events:none}
 .dash table{border-collapse:collapse;font-size:11px;border-radius:4px;overflow:hidden}
@@ -455,11 +460,12 @@ class Cell{
     this.i=i;const c=cfg.charts[i];this.s=c.s;this.tf=c.tf;this.req=0;this.d=[];this.hl=[];this.htf={};this.live=false;
     if(!Array.isArray(c.inds))c.inds=defaultInds();
     const el=this.el=document.createElement('section');el.className='cell';
-    el.innerHTML=`<div class="ch"></div><div class="lg"><div class="t"></div><div class="o num"></div><div class="il"></div></div><div class="plg"></div><div class="dash"></div><p class="st">กำลังโหลด…</p>`;
+    el.innerHTML=`<div class="ch"></div><div class="lg"><div class="t"></div><div class="o num"></div><div class="il"></div><button class="lgt" aria-label="ซ่อนหรือแสดงรายชื่ออินดิเคเตอร์"></button></div><div class="plg"></div><div class="dash"></div><p class="st">กำลังโหลด…</p>`;
     grid.append(el);
     const q=s=>el.querySelector(s);
+    this.lgt=q('.lgt');this.lgt.onclick=e=>{e.stopPropagation();this.setCollapsed(!cfg.charts[this.i].lgc)};
     this.lgT=q('.lg .t');this.lgO=q('.lg .o');this.il=q('.il');this.plg=q('.plg');this.dash=q('.dash');this.st=q('.st');this.box=q('.ch');
-    el.addEventListener('pointerdown',()=>{driver=this;setAct(i)},true);
+    el.addEventListener('pointerdown',()=>{this.wasAct=act===this.i;driver=this;setAct(i)},true);
     for(const ev of ['pointerenter','wheel','touchstart'])el.addEventListener(ev,()=>driver=this,{passive:true});
     const ch=this.chart=LW.createChart(this.box,{autoSize:true,
       layout:{background:{color:'#131722'},textColor:'#b2b5be',fontSize:12,fontFamily:'-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif',
@@ -484,7 +490,7 @@ class Cell{
         try{if(cfg.sync.range)ts.setVisibleRange({from:r.from,to:r.to});
         else{const lr=ts.getVisibleLogicalRange(),k=c.idx(r.to);if(!lr||k<0)return;const w=lr.to-lr.from;ts.setVisibleLogicalRange({from:k-w+gap,to:k+gap})}}catch(e){}});
       syncing=false});
-    ch.subscribeClick(p=>{if(tool!=='hl'||!p.point||p.paneIndex)return;const pr=this.c.coordinateToPrice(p.point.y);if(pr==null)return;
+    ch.subscribeClick(p=>{if(tool!=='hl'){if(p.point&&this.wasAct&&!p.hoveredObjectId&&!cfg.charts[this.i].lgc)this.setCollapsed(true);return}if(!p.point||p.paneIndex)return;const pr=this.c.coordinateToPrice(p.point.y);if(pr==null)return;
       (cfg.hlines[this.s]=cfg.hlines[this.s]||[]).push(+pr.toPrecision(8));save();cells.forEach(c=>c.s===this.s&&c.lines());setTool('cur')});
     this.htfTimer=setInterval(()=>{if(this.d.length)this.ensureHTF().then(n=>n&&this.calc())},30000);
     this.renderLegendRows();
@@ -529,15 +535,22 @@ class Cell{
     for(const x of this.inds){const v=x.row?.querySelector('.v');if(!v)continue;
       const vals=x.spec.vis===false?[]:(x.out?.legend?.(i)||[]);v.innerHTML=vals.map(o=>`<span style="color:${esc(o.c)}">${esc(o.t)}</span>`).join(' ')}
   }
+  setCollapsed(v){cfg.charts[this.i].lgc=!!v;save();this.applyCollapsed()}
+  applyCollapsed(){const v=!!cfg.charts[this.i].lgc,n=this.inds.length;this.el.classList.toggle('lgc',v);
+    this.lgt.innerHTML=v?`<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg><span>${n}</span>`:'<svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg>';
+    this.lgt.title=v?'แสดงรายชื่ออินดิเคเตอร์':'ซ่อนรายชื่ออินดิเคเตอร์';this.lgt.hidden=!n}
   renderLegendRows(){
     this.il.innerHTML='';this.plg.innerHTML='';
     for(const x of this.inds){
       const r=document.createElement('div');r.className='ir'+(x.spec.vis===false?' hid':'');x.row=r;
       r.innerHTML=`<span class="n"></span><span class="v num"></span><span class="bt">${x.t.pane?`<button data-a="up" title="ย้ายหน้าต่างขึ้น" aria-label="ย้ายขึ้น">${IC.up}</button><button data-a="dn" title="ย้ายหน้าต่างลง" aria-label="ย้ายลง">${IC.dn}</button>`:''}<button data-a="vis" title="ซ่อน / แสดง" aria-label="ซ่อนหรือแสดง">${x.spec.vis===false?IC.off:IC.eye}</button><button data-a="set" title="ตั้งค่า" aria-label="ตั้งค่า">${IC.gear}</button><button data-a="del" title="ลบ" aria-label="ลบอินดิเคเตอร์">${IC.del}</button></span>`;
       r.querySelector('.n').textContent=x.label();
+      if(x.t.pane){const ex=document.createElement('button');ex.className='ex';ex.title='แสดงรายชื่ออินดิเคเตอร์';ex.setAttribute('aria-label','แสดงรายชื่ออินดิเคเตอร์');
+        ex.innerHTML='<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>';ex.onclick=e=>{e.stopPropagation();this.setCollapsed(false)};r.prepend(ex)}
       r.querySelectorAll('button').forEach(bt=>bt.onclick=e=>{e.stopPropagation();this.indAction(x,bt.dataset.a,bt)});
       (x.t.pane?this.plg:this.il).append(r);
     }
+    this.applyCollapsed();
   }
   indAction(x,a,btn){
     const specs=cfg.charts[this.i].inds;
