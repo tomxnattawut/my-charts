@@ -30,7 +30,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
   <div class="grp">จอ <button data-l="1">1</button><button data-l="2">2</button><button data-l="4">4</button></div>
   <div class="grp"><span style="color:var(--acc)">EMA</span><input id="ema1" type="number" min="2" max="500"><span style="color:var(--e2)">EMA</span><input id="ema2" type="number" min="2" max="500"><span style="color:var(--rsi)">RSI</span><input id="rsiN" type="number" min="2" max="100"></div>
   <button id="notif">เปิดแจ้งเตือนบนเครื่อง</button>
-  <div class="src">ข้อมูลเรียลไทม์จาก Binance · PAXGUSDT = โทเคนทองคำ ใช้ดูทองแทนชั่วคราว</div>
+  <div class="src">คริปโตจาก Binance · หุ้นจาก xStocks บน Bybit (ซื้อขาย 24 ชม. นอกเวลาตลาดราคาอาจต่างจากหุ้นจริง) · PAXGUSDT = โทเคนทองคำ</div>
 </div>
 
 <style>
@@ -91,7 +91,15 @@ form input{grid-column:1/-1}form button{grid-column:1/-1;background:var(--acc);c
 <script>
 {
 const TF=[['1m','1m'],['5m','M5'],['15m','M15'],['1h','H1'],['4h','H4'],['1d','D1']];
-const SYMS=['BTCUSDT','ETHUSDT','SOLUSDT','BNBUSDT','XRPUSDT','DOGEUSDT','PAXGUSDT'];
+const CRYPTO=['BTCUSDT','ETHUSDT','SOLUSDT','BNBUSDT','XRPUSDT','DOGEUSDT','PAXGUSDT'];
+const STOCKS=[['NVDAXUSDT','NVDA'],['AAPLXUSDT','AAPL'],['MSFTXUSDT','MSFT'],['GOOGLXUSDT','GOOGL'],['AMZNXUSDT','AMZN'],['METAXUSDT','META'],['TSLAXUSDT','TSLA']];
+const SYMS=[...CRYPTO,...STOCKS.map(s=>s[0])];
+const isBB=s=>STOCKS.some(x=>x[0]===s);
+const nm=s=>(STOCKS.find(x=>x[0]===s)||[0,s])[1];
+const symOpts=()=>`<optgroup label="คริปโต">${CRYPTO.map(s=>`<option value="${s}">${s}</option>`).join('')}</optgroup><optgroup label="หุ้นอเมริกา 7 นางฟ้า">${STOCKS.map(([v,n])=>`<option value="${v}">${n}</option>`).join('')}</optgroup>`;
+const BBI={'1m':'1','5m':'5','15m':'15','1h':'60','4h':'240','1d':'D'};
+const BB_REST=['https://api.bybit.com','https://api.bytick.com'];
+const BB_WS='wss://stream.bybit.com/v5/public/spot';
 const TZ=-new Date().getTimezoneOffset()*60;
 const REST=['https://api.binance.com','https://data-api.binance.vision'];
 const WS='wss://stream.binance.com:9443';
@@ -109,6 +117,14 @@ const lastPx={};
 const save=()=>SS('cfg',cfg);
 
 async function klines(s,tf){
+  if(isBB(s)){
+    for(const h of BB_REST){
+      try{const r=await fetch(`${h}/v5/market/kline?category=spot&symbol=${s}&interval=${BBI[tf]}&limit=1000`);
+        if(r.ok){const j=await r.json();if(j.retCode===0&&j.result.list.length)return j.result.list.map(k=>({time:+k[0]/1000+TZ,open:+k[1],high:+k[2],low:+k[3],close:+k[4]})).reverse()}
+      }catch(e){}
+    }
+    throw new Error('load');
+  }
   for(const h of REST){
     try{const r=await fetch(`${h}/api/v3/klines?symbol=${s}&interval=${tf}&limit=600`);
       if(r.ok)return (await r.json()).map(k=>({time:k[0]/1000+TZ,open:+k[1],high:+k[2],low:+k[3],close:+k[4]}));
@@ -142,7 +158,7 @@ function renderAlerts(){
   const ul=$('alist');ul.textContent='';
   if(!alerts.length){ul.innerHTML='<li class="empty">ยังไม่มีแจ้งเตือน</li>';return}
   alerts.forEach((a,i)=>{const li=document.createElement('li');if(a.done)li.className='done';
-    const sp=document.createElement('span');sp.textContent=`${a.s} ${a.dir==='up'?'≥':'≤'} ${fmt(a.p)}`;
+    const sp=document.createElement('span');sp.textContent=`${nm(a.s)} ${a.dir==='up'?'≥':'≤'} ${fmt(a.p)}`;
     const b=document.createElement('button');b.textContent='ลบ';b.setAttribute('aria-label','ลบแจ้งเตือน');
     b.onclick=()=>{alerts.splice(i,1);SS('alerts',alerts);renderAlerts();alertWS()};
     li.append(sp,b);ul.append(li)});
@@ -150,17 +166,26 @@ function renderAlerts(){
 function checkPrice(s,p){
   lastPx[s]=p;let ch=false;
   for(const a of alerts){if(a.done||a.s!==s)continue;
-    if(a.dir==='up'?p>=a.p:p<=a.p){a.done=Date.now();ch=true;fire(`${s} ${a.dir==='up'?'ขึ้นถึง':'ลงถึง'} ${fmt(a.p)} (ตอนนี้ ${fmt(p)})`)}}
+    if(a.dir==='up'?p>=a.p:p<=a.p){a.done=Date.now();ch=true;fire(`${nm(s)} ${a.dir==='up'?'ขึ้นถึง':'ลงถึง'} ${fmt(a.p)} (ตอนนี้ ${fmt(p)})`)}}
   if(ch){SS('alerts',alerts);renderAlerts();alertWS()}
 }
-let aws;
+/* Bybit socket: subscribe + ping every 20s */
+function bbSocket(topics,onData){
+  const ws=new WebSocket(BB_WS);let pt;
+  ws.onopen=()=>{ws.send(JSON.stringify({op:'subscribe',args:topics}));pt=setInterval(()=>{try{ws.send('{"op":"ping"}')}catch(e){}},20000)};
+  ws.addEventListener('close',()=>clearInterval(pt));
+  ws.onmessage=m=>{const j=JSON.parse(m.data);if(j.topic&&j.data)onData(j)};
+  return ws;
+}
+let aws=[],agen=0;
 function alertWS(){
-  const old=aws;aws=null;old?.close();
-  const syms=[...new Set(alerts.filter(a=>!a.done).map(a=>a.s.toLowerCase()))];
-  if(!syms.length)return;
-  const ws=new WebSocket(`${WS}/stream?streams=`+syms.map(s=>s+'@miniTicker').join('/'));aws=ws;
-  ws.onmessage=m=>{const t=JSON.parse(m.data).data;if(t)checkPrice(t.s,+t.c)};
-  ws.onclose=()=>{if(aws===ws)setTimeout(()=>{if(aws===ws)alertWS()},3000)};
+  const g=++agen;aws.forEach(w=>w.close());aws=[];
+  const syms=[...new Set(alerts.filter(a=>!a.done).map(a=>a.s))];
+  const bn=syms.filter(s=>!isBB(s)),bb=syms.filter(isBB);
+  const retry=ws=>ws.addEventListener('close',()=>{if(agen===g)setTimeout(()=>{if(agen===g)alertWS()},3000)});
+  if(bn.length){const ws=new WebSocket(`${WS}/stream?streams=`+bn.map(s=>s.toLowerCase()+'@miniTicker').join('/'));
+    ws.onmessage=m=>{const t=JSON.parse(m.data).data;if(t)checkPrice(t.s,+t.c)};retry(ws);aws.push(ws)}
+  if(bb.length){const ws=bbSocket(bb.map(s=>'tickers.'+s),j=>{const t=j.data;if(t.lastPrice)checkPrice(t.symbol,+t.lastPrice)});retry(ws);aws.push(ws)}
 }
 
 /* ---------- กราฟ ---------- */
@@ -170,7 +195,7 @@ class Cell{
   constructor(i){
     this.i=i;const c=cfg.charts[i];this.s=c.s;this.tf=c.tf;this.req=0;this.d=[];
     const el=this.el=document.createElement('section');el.className='cell';
-    el.innerHTML=`<header><select class="sym" aria-label="สัญลักษณ์">${SYMS.map(s=>`<option>${s}</option>`).join('')}</select>
+    el.innerHTML=`<header><select class="sym" aria-label="สัญลักษณ์">${symOpts()}</select>
       <div class="tfs">${TF.map(([v,l])=>`<button data-tf="${v}">${l}</button>`).join('')}</div>
       <b class="px">–</b><span class="chg" title="เทียบราคาเปิดของแท่งปัจจุบัน"></span>
       <span class="lg"><span style="color:var(--acc)">EMA${cfg.ind.ema1}</span> <span style="color:var(--e2)">EMA${cfg.ind.ema2}</span> <span style="color:var(--rsi)">RSI${cfg.ind.rsi}</span></span>
@@ -210,20 +235,27 @@ class Cell{
   head(){const b=this.d.at(-1);if(!b)return;this.pxEl.textContent=fmt(b.close);
     const p=(b.close-b.open)/b.open*100;this.chgEl.textContent=(p>=0?'+':'')+p.toFixed(2)+'%';this.chgEl.style.color=p>=0?'var(--up)':'var(--dn)'}
   open(){
-    const ws=new WebSocket(`${WS}/ws/${this.s.toLowerCase()}@kline_${this.tf}`);this.ws=ws;
-    ws.onmessage=m=>{const k=JSON.parse(m.data).k;if(!k)return;
-      const b={time:k.t/1000+TZ,open:+k.o,high:+k.h,low:+k.l,close:+k.c},d=this.d,L=d.at(-1);
-      if(L&&L.time===b.time)d[d.length-1]=b;else if(!L||b.time>L.time){d.push(b);if(d.length>1500)d.shift()}else return;
-      this.c.update(b);
-      const a=ema(d,cfg.ind.ema1),e=ema(d,cfg.ind.ema2),r=rsi(d,cfg.ind.rsi);
-      if(a.length)this.e1.update(a.at(-1));if(e.length)this.e2.update(e.at(-1));if(r.length)this.r.update(r.at(-1));
-      this.head();checkPrice(this.s,b.close);
-      if(k.x)this.crossCheck(a,e);
-    };
-    ws.onclose=()=>{if(this.ws===ws)setTimeout(()=>{if(this.ws===ws)this.open()},3000)};
+    let ws;
+    if(isBB(this.s)){
+      ws=bbSocket([`kline.${BBI[this.tf]}.${this.s}`],j=>j.data.forEach(k=>this.tick({time:k.start/1000+TZ,open:+k.open,high:+k.high,low:+k.low,close:+k.close},k.confirm)));
+    }else{
+      ws=new WebSocket(`${WS}/ws/${this.s.toLowerCase()}@kline_${this.tf}`);
+      ws.onmessage=m=>{const k=JSON.parse(m.data).k;if(k)this.tick({time:k.t/1000+TZ,open:+k.o,high:+k.h,low:+k.l,close:+k.c},k.x)};
+    }
+    this.ws=ws;
+    ws.addEventListener('close',()=>{if(this.ws===ws)setTimeout(()=>{if(this.ws===ws)this.open()},3000)});
+  }
+  tick(b,closed){
+    const d=this.d,L=d.at(-1);
+    if(L&&L.time===b.time)d[d.length-1]=b;else if(!L||b.time>L.time){d.push(b);if(d.length>1500)d.shift()}else return;
+    this.c.update(b);
+    const a=ema(d,cfg.ind.ema1),e=ema(d,cfg.ind.ema2),r=rsi(d,cfg.ind.rsi);
+    if(a.length)this.e1.update(a.at(-1));if(e.length)this.e2.update(e.at(-1));if(r.length)this.r.update(r.at(-1));
+    this.head();checkPrice(this.s,b.close);
+    if(closed)this.crossCheck(a,e);
   }
   crossCheck(a,b){if(!this.cross||a.length<2||b.length<2)return;
-    const p=a.at(-2).value-b.at(-2).value,n=a.at(-1).value-b.at(-1).value,t=`${this.s} ${tfl(this.tf)}: EMA${cfg.ind.ema1}`;
+    const p=a.at(-2).value-b.at(-2).value,n=a.at(-1).value-b.at(-1).value,t=`${nm(this.s)} ${tfl(this.tf)}: EMA${cfg.ind.ema1}`;
     if(p<=0&&n>0)fire(`${t} ตัดขึ้น EMA${cfg.ind.ema2}`);else if(p>=0&&n<0)fire(`${t} ตัดลง EMA${cfg.ind.ema2}`)}
   closeWS(){const w=this.ws;this.ws=null;w?.close()}
   destroy(){this.req++;this.closeWS();this.chart.remove();this.el.remove()}
@@ -241,7 +273,7 @@ document.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{cfg.layout=+b.da
   inp.onchange=()=>{const v=Math.round(+inp.value);if(v>=2&&v<=500){cfg.ind[k]=v;save();build()}else inp.value=cfg.ind[k]}});
 
 /* ---------- ฟอร์มแจ้งเตือน ---------- */
-$('as').innerHTML=SYMS.map(s=>`<option>${s}</option>`).join('');
+$('as').innerHTML=symOpts();
 const ph=()=>{const p=lastPx[$('as').value];$('ap').placeholder=p?'ราคา (ตอนนี้ '+fmt(p)+')':'ราคา'};
 $('as').onchange=ph;setInterval(ph,3000);
 $('af').onsubmit=e=>{e.preventDefault();const p=+$('ap').value;if(!(p>0))return;
