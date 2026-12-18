@@ -278,6 +278,7 @@
       ['showDowPiv', 'แสดง HH / HL / LH / LL', 'bool', true], ['showDowZZ', 'แสดงเส้นสวิง', 'bool', true],
       ['showDowBOS', 'แสดง BOS / CHoCH', 'bool', true], ['showDowMark', 'มาร์ค ②H / ②L', 'bool', true],
       ['showFib', 'แสดงฟิโบ', 'bool', true], ['showDash', 'แสดง Dashboard', 'bool', true],
+      ['alZone', 'แจ้งเตือน L-ZONE / S-ZONE (เฉพาะ M5)', 'bool', true], ['alMacd', 'แจ้งเตือน B / S (MACD อ่อนแรง, เฉพาะ M5)', 'bool', false], ['alEntry', 'แจ้งเตือน BUY / SELL', 'bool', true],
       ['dashTheme', 'ธีม Dashboard', 'select', 'Minimal', ['Minimal', 'Space']]
     ],
     hidden: { tdiRsi: 13, tdiFast: 2, tdiSlow: 7, h1K: 14, h1Ks: 3, h1Ds: 3, h1OB: 80, h1OS: 20, h1ZoneBy: '%K', emaFast: 14, emaSlow: 60, cancelDeep: true,
@@ -419,12 +420,18 @@
     }
     for (let i = 0; i < n; i++) {
       const conf = i < n - 1;
+      const lzS = conf && longZ[i] && !(i && longZ[i - 1]), szS = conf && shortZ[i] && !(i && shortZ[i - 1]);
+      const lmS = conf && mwL[i] && !(i && mwL[i - 1]), smS = conf && mwS[i] && !(i && mwS[i - 1]);
+      if (isM5 && p.alZone && lzS) out.signals.push({ i, text: 'เข้า L-ZONE (โซน Buy) — MTF Pullback' });
+      if (isM5 && p.alZone && szS) out.signals.push({ i, text: 'เข้า S-ZONE (โซน Sell) — MTF Pullback' });
+      if (isM5 && p.alMacd && lmS) out.signals.push({ i, text: 'B: MACD อ่อนแรง รอ PA Buy — MTF Pullback' });
+      if (isM5 && p.alMacd && smS) out.signals.push({ i, text: 'S: MACD อ่อนแรง รอ PA Sell — MTF Pullback' });
       if (p.showState && conf && longZ[i] && !(i && longZ[i - 1])) out.texts.push({ i, p: L[i], text: 'L-ZONE', color: '#fff', bg: '#009688', pos: 'below', sm: 1 });
       if (p.showState && conf && shortZ[i] && !(i && shortZ[i - 1])) out.texts.push({ i, p: H[i], text: 'S-ZONE', color: '#fff', bg: '#9c27b0', pos: 'above', sm: 1 });
       if (p.showState && conf && mwL[i] && !(i && mwL[i - 1])) out.texts.push({ i, p: L[i], text: 'B', color: '#000', bg: '#00e676', pos: 'below', sm: 1 });
       if (p.showState && conf && mwS[i] && !(i && mwS[i - 1])) out.texts.push({ i, p: H[i], text: 'S', color: '#000', bg: '#ff9800', pos: 'above', sm: 1 });
-      if (lEnt[i]) { if (p.showLabels) out.texts.push({ i, p: L[i], text: 'BUY', color: '#fff', bg: '#4caf50', pos: 'below' }); out.signals.push({ i, text: 'BUY (MTF Pullback)' }); }
-      if (sEnt[i]) { if (p.showLabels) out.texts.push({ i, p: H[i], text: 'SELL', color: '#fff', bg: '#f44336', pos: 'above' }); out.signals.push({ i, text: 'SELL (MTF Pullback)' }); }
+      if (lEnt[i]) { if (p.showLabels) out.texts.push({ i, p: L[i], text: 'BUY', color: '#fff', bg: '#4caf50', pos: 'below' }); if (p.alEntry) out.signals.push({ i, text: 'BUY (MTF Pullback)' }); }
+      if (sEnt[i]) { if (p.showLabels) out.texts.push({ i, p: H[i], text: 'SELL', color: '#fff', bg: '#f44336', pos: 'above' }); if (p.alEntry) out.signals.push({ i, text: 'SELL (MTF Pullback)' }); }
     }
 
     // DOW STRUCTURE DRAWING (TF กราฟ)
