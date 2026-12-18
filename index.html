@@ -128,7 +128,7 @@ form input,form .go{grid-column:1/-1}
       <h3>ประวัติ</h3>
       <div class="log" id="log"></div>
     </div>
-    <div class="src">คริปโตจาก Binance · หุ้นเป็น xStocks บน Bybit ซื้อขาย 24 ชม. นอกเวลาตลาดราคาอาจต่างจากหุ้นจริง · PAXG = โทเคนทองคำ</div>
+    <div class="src">คริปโตจาก Binance · หุ้นและทองจาก Bybit (xStocks หรือสัญญาหุ้น) ซื้อขาย 24 ชม. นอกเวลาตลาดราคาอาจต่างจากของจริง · PAXG = โทเคนทองคำ</div>
   </aside>
 </div>
 
@@ -160,45 +160,65 @@ form input,form .go{grid-column:1/-1}
 <script>
 {
 const TF=[['1m','1m'],['5m','5m'],['15m','15m'],['1h','1h'],['4h','4h'],['1d','D']];
-const CRYPTO=['BTCUSDT','ETHUSDT','SOLUSDT','BNBUSDT','XRPUSDT','DOGEUSDT','PAXGUSDT'];
-const STOCKS=[['NVDAXUSDT','NVDA','NVIDIA'],['AAPLXUSDT','AAPL','Apple'],['MSFTXUSDT','MSFT','Microsoft'],['GOOGLXUSDT','GOOGL','Alphabet'],['AMZNXUSDT','AMZN','Amazon'],['METAXUSDT','META','Meta'],['TSLAXUSDT','TSLA','Tesla']];
-const SYMS=[...CRYPTO,...STOCKS.map(s=>s[0])];
-const isBB=s=>STOCKS.some(x=>x[0]===s);
-const nm=s=>(STOCKS.find(x=>x[0]===s)||[0,s])[1];
-const desc=s=>isBB(s)?(STOCKS.find(x=>x[0]===s)[2]+' · xStocks'):'Binance';
+const CRYPTO=['BTCUSDT','ETHUSDT','SOLUSDT','BNBUSDT','XRPUSDT','DOGEUSDT'].map(s=>'bn:'+s);
+/* รายการหุ้นของผู้ใช้ เรียงตามลำดับที่จะแสดง */
+const MYSTOCKS=['NVDA','AAPL','MSFT','GOOGL','AMZN','META','TSLA','AVGO','AMD','TSM','MU','ASML','PLTR','CRM','ADBE','LLY','NVO','KO','AXP','CAT','PWR','RKLB','IREN','SPCX'];
+const FALLBACK=['NVDA','AAPL','MSFT','GOOGL','AMZN','META','TSLA'].map(t=>'bbs:'+t+'XUSDT');
 const BBI={'1m':'1','5m':'5','15m':'15','1h':'60','4h':'240','1d':'D'};
 const REST=['https://api.binance.com','https://data-api.binance.vision'];
 const WS='wss://stream.binance.com:9443';
 const BB_REST=['https://api.bybit.com','https://api.bytick.com'];
-const BB_WS='wss://stream.bybit.com/v5/public/spot';
+const BB_WS=c=>'wss://stream.bybit.com/v5/public/'+c;
 const TZ=-new Date().getTimezoneOffset()*60;
 const $=id=>document.getElementById(id);
 const LS=k=>{try{return JSON.parse(localStorage.getItem('tc_'+k))}catch(e){return null}};
 const SS=(k,v)=>{try{localStorage.setItem('tc_'+k,JSON.stringify(v))}catch(e){}};
+const src=id=>id.split(':')[0],raw=id=>id.split(':')[1];
+const cat=id=>src(id)==='bbl'?'linear':'spot';
+const isBB=id=>src(id)!=='bn';
+const nm=id=>id==='bbl:XAUUSDT'?'XAUUSD':src(id)==='bbs'?raw(id).slice(0,-5):src(id)==='bbl'?raw(id).slice(0,-4):raw(id);
+const desc=id=>id==='bbl:XAUUSDT'?'ทองคำ · Bybit':id==='bn:PAXGUSDT'?'โทเคนทองคำ · Binance':src(id)==='bbs'?'xStocks · Bybit':src(id)==='bbl'?'หุ้น · Bybit':'Binance';
+const mig=s=>!s||s.includes(':')?s:(/XUSDT$/.test(s)?'bbs:'+s:'bn:'+s);
 const tfl=v=>TF.find(t=>t[0]===v)[1];
 const fmt=p=>p==null||isNaN(p)?'–':p>=1000?p.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):p>=1?p.toFixed(p>=100?2:4):p.toPrecision(5);
-const symOpts=()=>`<optgroup label="คริปโต">${CRYPTO.map(s=>`<option value="${s}">${s}</option>`).join('')}</optgroup><optgroup label="หุ้นอเมริกา 7 นางฟ้า">${STOCKS.map(([v,n])=>`<option value="${v}">${n}</option>`).join('')}</optgroup>`;
 const SVGL={1:'<rect x="4" y="4" width="16" height="16" rx="1"/>',2:'<rect x="4" y="4" width="16" height="16" rx="1"/><path d="M12 4v16"/>',4:'<rect x="4" y="4" width="16" height="16" rx="1"/><path d="M12 4v16M4 12h16"/>'};
+let STK=FALLBACK,GOLD=['bn:PAXGUSDT'],MISS=[];
+const groups=()=>[['คริปโต',CRYPTO],['ทองคำ',GOLD],['หุ้นอเมริกา',STK]];
+const symOpts=()=>groups().map(([g,l])=>`<optgroup label="${g}">${l.map(s=>`<option value="${s}">${nm(s)}</option>`).join('')}</optgroup>`).join('');
 
-const def={layout:4,charts:[{s:'BTCUSDT',tf:'1h'},{s:'BTCUSDT',tf:'5m'},{s:'NVDAXUSDT',tf:'1h'},{s:'PAXGUSDT',tf:'1h'}],ind:{ema1:14,ema2:60,rsi:14},cross:[false,false,false,false],hlines:{}};
-const cfg=Object.assign({},def,LS('cfg')||{});cfg.hlines=cfg.hlines||{};
-let alerts=LS('alerts')||[],logs=LS('logs')||[];
+const def={layout:4,charts:[{s:'bn:BTCUSDT',tf:'1h'},{s:'bn:BTCUSDT',tf:'5m'},{s:'bbs:NVDAXUSDT',tf:'1h'},{s:'bn:PAXGUSDT',tf:'1h'}],ind:{ema1:14,ema2:60,rsi:14},cross:[false,false,false,false],hlines:{}};
+const cfg=Object.assign({},def,LS('cfg')||{});
+cfg.charts=cfg.charts.map(c=>({...c,s:mig(c.s)}));
+cfg.hlines=Object.fromEntries(Object.entries(cfg.hlines||{}).map(([k,v])=>[mig(k),v]));
+let alerts=(LS('alerts')||[]).map(a=>({...a,s:mig(a.s)})),logs=LS('logs')||[];
 const tick={};
 let act=0,tool='cur';
 const save=()=>SS('cfg',cfg);
+save();SS('alerts',alerts);
 
 /* ---------- ข้อมูล ---------- */
-async function klines(s,tf){
-  if(isBB(s)){
-    for(const h of BB_REST){
-      try{const r=await fetch(`${h}/v5/market/kline?category=spot&symbol=${s}&interval=${BBI[tf]}&limit=1000`);
-        if(r.ok){const j=await r.json();if(j.retCode===0&&j.result.list.length)return j.result.list.map(k=>({time:+k[0]/1000+TZ,open:+k[1],high:+k[2],low:+k[3],close:+k[4]})).reverse()}
-      }catch(e){}
-    }
-    throw new Error('load');
-  }
+async function bbJSON(path){for(const h of BB_REST){try{const r=await fetch(h+path);if(r.ok){const j=await r.json();if(j.retCode===0)return j.result}}catch(e){}}return null}
+async function resolve(){
+  const c=LS('res');if(c&&c.v===1&&Date.now()-c.t<864e5){apply(c);return}
+  const lin=new Map(),spot=new Set();let cur='',ok=false;
+  for(let i=0;i<6;i++){const r=await bbJSON('/v5/market/instruments-info?category=linear&limit=1000'+(cur?'&cursor='+encodeURIComponent(cur):''));
+    if(!r)break;ok=true;r.list.forEach(x=>lin.set(x.symbol,x.symbolType||''));cur=r.nextPageCursor;if(!cur)break}
+  const sp=await bbJSON('/v5/market/instruments-info?category=spot&limit=1000');if(sp){ok=true;sp.list.forEach(x=>spot.add(x.symbol))}
+  if(!ok)return;
+  const stk=[],miss=[];
+  for(const t of MYSTOCKS){const alts=t==='GOOGL'?['GOOGL','GOOG']:[t];let id=null;
+    for(const a of alts){if(lin.get(a+'USDT')==='stock'){id='bbl:'+a+'USDT';break}if(spot.has(a+'XUSDT')){id='bbs:'+a+'XUSDT';break}}
+    if(id)stk.push(id);else miss.push(t)}
+  const res={v:1,t:Date.now(),stk,gold:lin.get('XAUUSDT')==='commodity',miss};
+  if(stk.length)SS('res',res);apply(res);
+}
+function apply(r){if(r.stk.length)STK=r.stk;GOLD=r.gold?['bbl:XAUUSDT','bn:PAXGUSDT']:['bn:PAXGUSDT'];MISS=r.miss||[]}
+async function klines(id,tf){
+  if(isBB(id)){const r=await bbJSON(`/v5/market/kline?category=${cat(id)}&symbol=${raw(id)}&interval=${BBI[tf]}&limit=1000`);
+    if(r&&r.list.length)return r.list.map(k=>({time:+k[0]/1000+TZ,open:+k[1],high:+k[2],low:+k[3],close:+k[4]})).reverse();
+    throw new Error('load')}
   for(const h of REST){
-    try{const r=await fetch(`${h}/api/v3/klines?symbol=${s}&interval=${tf}&limit=600`);
+    try{const r=await fetch(`${h}/api/v3/klines?symbol=${raw(id)}&interval=${tf}&limit=600`);
       if(r.ok)return (await r.json()).map(k=>({time:k[0]/1000+TZ,open:+k[1],high:+k[2],low:+k[3],close:+k[4]}));
     }catch(e){}
   }
@@ -210,8 +230,8 @@ function rsi(d,n){const o=[];let g=0,l=0;
     if(i<=n){g+=u/n;l+=w/n}else{g=(g*(n-1)+u)/n;l=(l*(n-1)+w)/n}
     if(i>=n)o.push({time:d[i].time,value:l===0?100:100-100/(1+g/l)})}
   return o}
-function bbSocket(topics,onData){
-  const ws=new WebSocket(BB_WS);let pt;
+function bbSocket(c,topics,onData){
+  const ws=new WebSocket(BB_WS(c));let pt;
   ws.onopen=()=>{ws.send(JSON.stringify({op:'subscribe',args:topics}));pt=setInterval(()=>{try{ws.send('{"op":"ping"}')}catch(e){}},20000)};
   ws.addEventListener('close',()=>clearInterval(pt));
   ws.onmessage=m=>{const j=JSON.parse(m.data);if(j.topic&&j.data)onData(j)};
@@ -221,24 +241,23 @@ function bbSocket(topics,onData){
 /* ---------- ราคา 24 ชม. สำหรับรายการดูและแจ้งเตือน ---------- */
 let wlFlag=false;
 function onTick(s,p,o){tick[s]={p,o:o||tick[s]?.o};checkPrice(s,p);if(!wlFlag){wlFlag=true;requestAnimationFrame(()=>{wlFlag=false;paintWL()})}}
-function hubBN(){const ws=new WebSocket(`${WS}/stream?streams=`+CRYPTO.map(s=>s.toLowerCase()+'@miniTicker').join('/'));
-  ws.onmessage=m=>{const t=JSON.parse(m.data).data;if(t)onTick(t.s,+t.c,+t.o)};ws.onclose=()=>setTimeout(hubBN,3000)}
-/* หุ้น: ดึงราคา 24 ชม. ผ่าน REST ทุก 5 วินาที (ทางเดียวกับที่กราฟโหลดได้) */
+function hubBN(){const ids=[...CRYPTO,'bn:PAXGUSDT'];const ws=new WebSocket(`${WS}/stream?streams=`+ids.map(s=>raw(s).toLowerCase()+'@miniTicker').join('/'));
+  ws.onmessage=m=>{const t=JSON.parse(m.data).data;if(t)onTick('bn:'+t.s,+t.c,+t.o)};ws.onclose=()=>setTimeout(hubBN,3000)}
 async function pollBB(){
-  await Promise.all(STOCKS.map(async([s])=>{
-    for(const h of BB_REST){
-      try{const r=await fetch(`${h}/v5/market/tickers?category=spot&symbol=${s}`);if(!r.ok)continue;
-        const t=(await r.json()).result?.list?.[0];if(t&&t.lastPrice){onTick(s,+t.lastPrice,+t.prevPrice24h||0);break}
-      }catch(e){}
-    }
-  }));
+  for(const c of ['linear','spot']){
+    const ids=[...STK,...GOLD].filter(i=>isBB(i)&&cat(i)===c);if(!ids.length)continue;
+    const r=await bbJSON('/v5/market/tickers?category='+c);if(!r)continue;
+    const want=new Map(ids.map(i=>[raw(i),i]));
+    r.list.forEach(t=>{const id=want.get(t.symbol);if(id&&t.lastPrice)onTick(id,+t.lastPrice,+t.prevPrice24h||0)});
+  }
 }
-function hubBB(){pollBB();setInterval(pollBB,5000)}
 
 function buildWL(){
   const row=s=>`<tr class="r" data-s="${s}"><td>${nm(s)}</td><td class="num" data-p>–</td><td class="num" data-c>–</td></tr>`;
-  $('wl').innerHTML=`<tr class="g"><td colspan="3">คริปโต</td></tr>${CRYPTO.map(row).join('')}<tr class="g"><td colspan="3">หุ้นอเมริกา 7 นางฟ้า</td></tr>${STOCKS.map(x=>row(x[0])).join('')}`;
+  $('wl').innerHTML=groups().map(([g,l])=>`<tr class="g"><td colspan="3">${g}</td></tr>`+l.map(row).join('')).join('')+
+    (MISS.length?`<tr class="g"><td colspan="3">ยังไม่มีแหล่งข้อมูลฟรี: ${MISS.join(', ')}</td></tr>`:'');
   $('wl').querySelectorAll('tr.r').forEach(tr=>tr.onclick=()=>setSym(tr.dataset.s));
+  paintWL();
 }
 function paintWL(){
   $('wl').querySelectorAll('tr.r').forEach(tr=>{const t=tick[tr.dataset.s];tr.classList.toggle('act',cells[act]?.s===tr.dataset.s);if(!t)return;
@@ -333,9 +352,9 @@ class Cell{
   open(){
     let ws;
     if(isBB(this.s)){
-      ws=bbSocket([`kline.${BBI[this.tf]}.${this.s}`],j=>j.data.forEach(k=>this.tick({time:k.start/1000+TZ,open:+k.open,high:+k.high,low:+k.low,close:+k.close},k.confirm)));
+      ws=bbSocket(cat(this.s),[`kline.${BBI[this.tf]}.${raw(this.s)}`],j=>j.data.forEach(k=>this.tick({time:k.start/1000+TZ,open:+k.open,high:+k.high,low:+k.low,close:+k.close},k.confirm)));
     }else{
-      ws=new WebSocket(`${WS}/ws/${this.s.toLowerCase()}@kline_${this.tf}`);
+      ws=new WebSocket(`${WS}/ws/${raw(this.s).toLowerCase()}@kline_${this.tf}`);
       ws.onmessage=m=>{const k=JSON.parse(m.data).k;if(k)this.tick({time:k.t/1000+TZ,open:+k.o,high:+k.h,low:+k.l,close:+k.c},k.x)};
     }
     this.ws=ws;
@@ -385,9 +404,8 @@ function closePops(){$('symPop').hidden=true;$('indPop').hidden=true}
 function openPop(pop,btn){const was=!pop.hidden;closePops();if(was)return;const r=btn.getBoundingClientRect();
   pop.hidden=false;pop.style.top=(r.bottom+4)+'px';pop.style.left=Math.max(8,Math.min(r.left,innerWidth-pop.offsetWidth-8))+'px'}
 function symList(){const q=$('symQ').value.trim().toUpperCase();
-  const it=s=>(!q||s.includes(q)||nm(s).includes(q))?`<button data-s="${s}"><span>${nm(s)}</span><small>${desc(s)}</small></button>`:'';
-  const a=CRYPTO.map(it).join(''),b=STOCKS.map(x=>it(x[0])).join('');
-  $('symList').innerHTML=(a?'<div class="gh">คริปโต</div>'+a:'')+(b?'<div class="gh">หุ้นอเมริกา 7 นางฟ้า</div>'+b:'')||'<p class="empty" style="padding:8px">ไม่พบ</p>';
+  const it=s=>(!q||nm(s).includes(q))?`<button data-s="${s}"><span>${nm(s)}</span><small>${desc(s)}</small></button>`:'';
+  $('symList').innerHTML=groups().map(([g,l])=>{const h=l.map(it).join('');return h?`<div class="gh">${g}</div>`+h:''}).join('')||'<p class="empty" style="padding:8px">ไม่พบ</p>';
   $('symList').querySelectorAll('button').forEach(x=>x.onclick=()=>setSym(x.dataset.s))}
 $('symBtn').onclick=()=>{$('symQ').value='';symList();openPop($('symPop'),$('symBtn'));if(!$('symPop').hidden)$('symQ').focus()};
 $('symQ').oninput=symList;
@@ -407,7 +425,6 @@ $('tDel').onclick=()=>{const s=cells[act].s;delete cfg.hlines[s];save();cells.fo
 const tab=w=>{$('tabW').classList.toggle('on',w);$('tabA').classList.toggle('on',!w);$('watchPane').hidden=!w;$('alertPane').hidden=w};
 $('tabW').onclick=()=>tab(true);$('tabA').onclick=()=>tab(false);
 $('alBtn').onclick=()=>{tab(false);$('as').value=cells[act].s;ph();$('ap').focus()};
-$('as').innerHTML=symOpts();
 const ph=()=>{const t=tick[$('as').value];$('ap').placeholder=t?'ราคา (ตอนนี้ '+fmt(t.p)+')':'ราคา'};
 $('as').onchange=ph;setInterval(ph,3000);
 $('af').onsubmit=e=>{e.preventDefault();const p=+$('ap').value;if(!(p>0))return;
@@ -418,7 +435,9 @@ $('notif').onclick=async()=>{
 };
 if(window.Notification&&Notification.permission==='granted')$('notif').textContent='แจ้งเตือนบนเครื่อง: เปิดแล้ว';
 
-buildWL();build();renderAlerts();renderLog();hubBN();hubBB();
+const lists=()=>{buildWL();$('as').innerHTML=symOpts()};
+lists();build();renderAlerts();renderLog();hubBN();pollBB();setInterval(pollBB,5000);
+resolve().then(()=>{lists();pollBB()});
 }
 </script>
 </body>
