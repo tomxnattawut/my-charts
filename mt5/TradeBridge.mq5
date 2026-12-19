@@ -7,7 +7,7 @@
 //| คำสั่งอยู่ที่ users/<UID>/cmd ซึ่งเขียนได้เฉพาะบัญชี Google ของคุณ       |
 //+------------------------------------------------------------------+
 #property copyright "My Charts"
-#property version   "2.00"
+#property version   "2.01"
 #property strict
 
 #include <Trade\Trade.mqh>
@@ -70,7 +70,7 @@ int OnInit()
    int na = StringSplit(Symbols, ',', a), nb = StringSplit(Names, ',', b);
    if(na != nb || na <= 0) { Alert("TradeBridge: จำนวน Symbols กับ Names ต้องเท่ากัน"); return INIT_PARAMETERS_INCORRECT; }
    ArrayResize(g_sym, na); ArrayResize(g_name, na);
-   for(int i = 0; i < na; i++) { g_sym[i] = Trim(a[i]); g_name[i] = Trim(b[i]); SymbolSelect(g_sym[i], true); }
+   for(int i = 0; i < na; i++) { g_sym[i] = RealName(Trim(a[i])); g_name[i] = Trim(b[i]); SymbolSelect(g_sym[i], true); }
    trade.SetExpertMagicNumber(Magic);
    trade.SetDeviationInPoints(Slippage);
    EventSetMillisecondTimer(MathMax(SendMs, 500));
@@ -103,19 +103,26 @@ string Trim(string s) { StringTrimLeft(s); StringTrimRight(s); return s; }
 string Q(string s) { StringReplace(s, "\\", "\\\\"); StringReplace(s, "\"", "\\\""); return "\"" + s + "\""; }
 string D(double v, int dig) { return DoubleToString(v, dig); }
 
+bool Same(string a, string b) { return StringCompare(a, b, false) == 0; }   // ไม่สนตัวพิมพ์เล็ก/ใหญ่ (ustec = USTEC)
+// หาชื่อจริงของสัญลักษณ์ในบัญชีนี้ (บางบัญชีใช้ตัวพิมพ์เล็ก เช่น ustec)
+string RealName(string want)
+{
+   for(int i = 0; i < SymbolsTotal(false); i++) { string n = SymbolName(i, false); if(Same(n, want)) return n; }
+   return want;
+}
 string NameOf(string sym)
 {
-   for(int i = 0; i < ArraySize(g_sym); i++) if(g_sym[i] == sym) return g_name[i];
+   for(int i = 0; i < ArraySize(g_sym); i++) if(Same(g_sym[i], sym)) return g_name[i];
    return sym;
 }
 string SymOf(string name)
 {
-   for(int i = 0; i < ArraySize(g_name); i++) if(g_name[i] == name) return g_sym[i];
+   for(int i = 0; i < ArraySize(g_name); i++) if(Same(g_name[i], name)) return g_sym[i];
    return "";
 }
 bool Allowed(string sym)
 {
-   for(int i = 0; i < ArraySize(g_sym); i++) if(g_sym[i] == sym) return true;
+   for(int i = 0; i < ArraySize(g_sym); i++) if(Same(g_sym[i], sym)) return true;
    return false;
 }
 
@@ -678,7 +685,7 @@ bool DoCloseAll(string name, string f, string &msg)
       ulong t = PositionGetTicket(i);
       if(t == 0) continue;
       string sym = PositionGetString(POSITION_SYMBOL);
-      if(!Allowed(sym) || (only != "" && sym != only)) continue;
+      if(!Allowed(sym) || (only != "" && !Same(sym, only))) continue;
       bool   buy = PositionGetInteger(POSITION_TYPE) == POSITION_TYPE_BUY;
       double pr = PositionGetDouble(POSITION_PROFIT) + PositionGetDouble(POSITION_SWAP);
       if(f == "buy" && !buy) continue;
