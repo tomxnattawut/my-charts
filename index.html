@@ -273,6 +273,10 @@ const cfg=Object.assign({},def,LS('cfg')||{});
 def.sync={sym:false,tf:false,cross:true,time:false,range:false};
 const pick=()=>JSON.parse(JSON.stringify({hideOHLC:!!cfg.hideOHLC,split:cfg.split,layout:cfg.layout,charts:cfg.charts,ind:cfg.ind,cross:cfg.cross,sync:cfg.sync}));
 let LAY=LS('lays');
+// แต่ละแท็บจำเลย์เอาต์ที่ใช้อยู่ของตัวเอง (เปิดหลายแท็บคนละเลย์เอาต์ได้)
+const TAB_CUR=(()=>{try{return sessionStorage.getItem('tc_cur')}catch(e){return null}})();
+if(LAY&&LAY.list&&TAB_CUR&&LAY.list[TAB_CUR])LAY.cur=TAB_CUR;
+const setCur=id=>{LAY.cur=id;try{sessionStorage.setItem('tc_cur',id)}catch(e){}};
 if(LAY&&LAY.list&&LAY.list[LAY.cur])Object.assign(cfg,JSON.parse(JSON.stringify(LAY.list[LAY.cur])));
 cfg.sync=Object.assign({},def.sync,cfg.sync||{});
 cfg.charts=cfg.charts.map(c=>({...c,s:mig(c.s)}));
@@ -281,7 +285,14 @@ let alerts=(LS('alerts')||[]).map(a=>({...a,s:mig(a.s)})),logs=LS('logs')||[];
 const tick={};
 let act=0,tool='cur',syncing=false,driver=null;
 if(!LAY||!LAY.list||!LAY.list[LAY.cur])LAY={cur:'l1',list:{l1:{name:'เลย์เอาต์หลัก'}}};
+setCur(LAY.cur);
 let localT=LS('t')||0,applying=false;
+addEventListener('storage',e=>{if(!e.newValue)return;let v;try{v=JSON.parse(e.newValue)}catch(x){return}
+  if(e.key==='tc_lays'&&v.list){const mine=LAY.list[LAY.cur];LAY.list=v.list;if(mine)LAY.list[LAY.cur]={...mine,name:v.list[LAY.cur]?.name||mine.name};try{renderLayPop();syncInputs()}catch(x){}}
+  else if(e.key==='tc_cfg'){cfg.hlines=v.hlines||{};cfg.draws=v.draws||{};try{cells.forEach(c=>{c.lines();c.draws.refreshAll()})}catch(x){}}
+  else if(e.key==='tc_alerts'){alerts=v;try{renderAlerts()}catch(x){}}
+  else if(e.key==='tc_tpls'){TPL=v;try{renderTpl()}catch(x){}}
+  else if(e.key==='tc_t'){localT=v}});
 function touch(){if(applying)return;localT=Date.now();SS('t',localT);schedulePush()}
 const save=quiet=>{SS('cfg',cfg);LAY.list[LAY.cur]={name:LAY.list[LAY.cur].name,...pick()};SS('lays',LAY);if(!quiet)touch()};
 const saveAlerts=()=>{SS('alerts',alerts);touch()};
@@ -1057,7 +1068,7 @@ const SYNC=[['sym','สัญลักษณ์'],['tf','Timeframe'],['cross','C
 let delArm=false;
 function syncInputs(){$('ema1').value=cfg.ind.ema1;$('ema2').value=cfg.ind.ema2;$('layName').textContent=LAY.list[LAY.cur].name}
 function loadLayout(id){
-  LAY.cur=id;const L=JSON.parse(JSON.stringify(LAY.list[id]));
+  setCur(id);const L=JSON.parse(JSON.stringify(LAY.list[id]));
   if(L.layout){cfg.hideOHLC=!!L.hideOHLC;applyOHLC();cfg.split=L.split;cfg.layout=L.layout;cfg.charts=L.charts.map(c=>({...c,s:mig(c.s)}));cfg.ind=L.ind;cfg.cross=L.cross;cfg.sync=Object.assign({},def.sync,L.sync||{})}
   act=0;syncInputs();build();save();renderLayPop();
 }
@@ -1080,7 +1091,7 @@ function renderLayPop(){
     p.querySelectorAll('.sw').forEach(y=>y.checked=!!cfg.sync[y.dataset.k])});
   const nameIn=()=>$('layNew').value.trim().slice(0,40);
   $('layAdd').onclick=()=>{const n=nameIn()||('เลย์เอาต์ '+(Object.keys(LAY.list).length+1));const id='l'+Date.now();
-    LAY.list[id]={name:n,...pick()};LAY.cur=id;save();syncInputs();renderLayPop()};
+    LAY.list[id]={name:n,...pick()};setCur(id);save();syncInputs();renderLayPop()};
   $('layRen').onclick=()=>{const n=nameIn();if(!n){$('layNew').focus();return}LAY.list[LAY.cur].name=n;save();syncInputs();renderLayPop()};
   $('layDel').onclick=()=>{if(Object.keys(LAY.list).length<2){$('layDel').textContent='ต้องมีอย่างน้อย 1 เลย์เอาต์';return}
     if(!delArm){delArm=true;$('layDel').textContent='กดอีกครั้งเพื่อลบ';return}
@@ -1096,10 +1107,12 @@ function schedulePush(){if(!user)return;clearTimeout(pushT);pushT=setTimeout(pus
 function push(){if(!stRef)return;stRef.set({t:localT,tpls:JSON.stringify(TPL),lays:JSON.stringify(LAY),hlines:JSON.stringify(cfg.hlines),draws:JSON.stringify(cfg.draws||{}),alerts:JSON.stringify(alerts)}).catch(()=>{})}
 function applyRemote(r){
   applying=true;
-  try{LAY=JSON.parse(r.lays);cfg.hlines=JSON.parse(r.hlines||'{}');cfg.draws=JSON.parse(r.draws||'{}');if(r.tpls){TPL=JSON.parse(r.tpls);SS('tpls',TPL);renderTpl()}alerts=JSON.parse(r.alerts||'[]').map(a=>({...a,s:mig(a.s)}));
+  try{const myCur=LAY.cur,before=JSON.stringify(LAY.list[myCur]);LAY=JSON.parse(r.lays);if(LAY.list[myCur])LAY.cur=myCur;cfg.hlines=JSON.parse(r.hlines||'{}');cfg.draws=JSON.parse(r.draws||'{}');if(r.tpls){TPL=JSON.parse(r.tpls);SS('tpls',TPL);renderTpl()}alerts=JSON.parse(r.alerts||'[]').map(a=>({...a,s:mig(a.s)}));
     localT=r.t;SS('t',localT);SS('alerts',alerts);
     if(!LAY.list[LAY.cur])LAY.cur=Object.keys(LAY.list)[0];
-    loadLayout(LAY.cur);renderAlerts();applyOHLC();
+    if(LAY.cur!==myCur||JSON.stringify(LAY.list[LAY.cur])!==before)loadLayout(LAY.cur);
+    else{SS('lays',LAY);cells.forEach(c=>{c.lines();c.draws.refreshAll()});renderLayPop();syncInputs()}
+    renderAlerts();applyOHLC();
   }catch(e){}
   applying=false;
 }
