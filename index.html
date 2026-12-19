@@ -554,10 +554,10 @@ class WaveLayer{
   draw(ctx,sz){const d=this.d;if(!d||!waveOn()||!this.cell.d.length)return;const D=this.cell.draws,W=sz.width;
     ctx.save();ctx.font='12px -apple-system,Segoe UI,sans-serif';
     for(const z of d.zones||[]){if(!this.vis(z))continue;const y1=D.y(z.p1),y2=D.y(z.p2);if(y1==null||y2==null)continue;
-      let x1=z.from?D.x(this.sec(z.from)):null;if(x1==null)x1=D.x(this.cell.d.at(-1).time);if(x1==null)continue;x1=Math.max(0,x1);
+      let x1=z.from?D.x(this.sec(z.from)):null;if(x1==null)x1=D.x(this.cell.d.at(-1).time);if(x1==null)continue;x1=Math.max(0,Math.min(x1,W-170));   // กว้างอย่างน้อย 170px ให้เห็นชัด
       const top=Math.min(y1,y2),h=Math.abs(y2-y1);ctx.fillStyle=z.fill||'rgba(38,166,154,.22)';ctx.fillRect(x1,top,W-x1,h);
       ctx.strokeStyle=z.color||'#26a69a';ctx.lineWidth=1;ctx.strokeRect(x1+.5,top+.5,W-x1-1,h);
-      if(z.text){ctx.fillStyle=z.color||'#26a69a';ctx.textBaseline='top';ctx.fillText(z.text,x1+4,top+3)}}
+      if(z.text){ctx.fillStyle=z.color||'#26a69a';ctx.textBaseline=h>16?'top':'bottom';ctx.fillText(z.text,x1+4,h>16?top+3:top-2)}}
     for(const l of d.lines||[]){if(!this.vis(l))continue;const y=D.y(l.p);if(y==null)continue;
       ctx.strokeStyle=l.color||'#ef5350';ctx.lineWidth=1;ctx.setLineDash([6,4]);ctx.beginPath();ctx.moveTo(0,y+.5);ctx.lineTo(W,y+.5);ctx.stroke();ctx.setLineDash([]);
       if(l.text){ctx.fillStyle=l.color||'#ef5350';ctx.textBaseline='bottom';ctx.textAlign='right';ctx.fillText(l.text,W-8,y-2);ctx.textAlign='left'}}
