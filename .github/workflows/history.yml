@@ -1,0 +1,22 @@
+name: history
+on:
+  schedule:
+    - cron: '40 22 * * 1-5'   # หลังตลาดสหรัฐฯ ปิด (05:40 เวลาไทย)
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/fetch_history.py out
+      - name: publish to branch data
+        run: |
+          cd out
+          git init -q -b data
+          git config user.name "history-bot"
+          git config user.email "history-bot@users.noreply.github.com"
+          git add -A
+          git commit -qm "history $(date -u +%F)"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" data
