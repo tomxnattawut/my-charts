@@ -190,6 +190,7 @@ form input,form .go{grid-column:1/-1}
 .pop .ly.cur{color:var(--blue)}
 .pop .note{color:var(--mute);font-size:13px;padding:4px;margin:0 0 6px}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:var(--mute)}.dot.on{background:var(--up)}
+#ctxMenu button{}.wn{font-size:12px;color:#ffa726;margin:1px 0 2px}.wn[hidden]{display:none}
 #ctxMenu button{display:block;width:100%;text-align:left;padding:8px 12px}
 .pop hr{border:0;border-top:1px solid var(--ln);margin:8px 0}
 #toasts{position:fixed;right:12px;bottom:12px;display:grid;gap:8px;z-index:9;max-width:min(360px,calc(100vw - 24px))}
@@ -214,7 +215,7 @@ form input,form .go{grid-column:1/-1}
 <div id="toasts"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@5.2.1/dist/lightweight-charts.standalone.production.js"></script>
-<script src="indicators.js?v=20261219h"></script>
+<script src="indicators.js?v=20261219w"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
@@ -513,6 +514,46 @@ class Ind{
     try{const ps=ch.panes();for(let k=ps.length-1;k>0;k--)if(!ps[k].getSeries().length)ch.removePane(k)}catch(e){}}
 }
 
+/* ---------- ผลนับคลื่น NEoWave จาก Claude (ไฟล์ waves/<ชื่อ Yahoo>.json ใน repo) แสดงเฉพาะเลย์เอาต์ "Claude NEoWave" ---------- */
+const WAVE_LAYOUT='Claude NEoWave',WAVES='https://raw.githubusercontent.com/tomxnattawut/my-charts/main/waves/';
+const waveCache={};
+const waveOn=()=>(LAY.list[LAY.cur]?.name||'').trim().toLowerCase()===WAVE_LAYOUT.toLowerCase();
+async function waveData(id){const y=yhOf(id)||nm(id);const f=y.replace('^','_').replace('=','_').replace('.','_')+'.json',c=waveCache[f];
+  if(c&&Date.now()-c.at<6e5)return c.d;let d=null;
+  try{const r=await fetch(WAVES+f+'?t='+Math.floor(Date.now()/6e5));if(r.ok)d=await r.json()}catch(e){}
+  waveCache[f]={d,at:Date.now()};return d}
+class WaveLayer{
+  constructor(cell){this.cell=cell;this.d=null}
+  attached(a){this.chart=a.chart;this.series=a.series;this.req=a.requestUpdate}
+  detached(){}
+  updateAllViews(){}
+  paneViews(){return [{zOrder:()=>'top',renderer:()=>({draw:t=>t.useMediaCoordinateSpace(({context,mediaSize})=>{try{this.draw(context,mediaSize)}catch(e){}})})}]}
+  async load(){const id=this.cell.s;this.d=null;this.req?.();this.cell.waveNote('');if(!waveOn())return;
+    const d=await waveData(id);if(this.cell.s!==id)return;this.d=d;this.req?.();
+    if(d)this.cell.waveNote(`NEoWave · ${d.updated||''}${d.summary?' · '+d.summary:''}`)}
+  sec(s){return typeof s==='number'?s:Date.parse(s+'T00:00:00Z')/1000+TZ}
+  vis(o){const tf=this.cell.tf;return !o.tfs||o.tfs.includes(tf)}
+  draw(ctx,sz){const d=this.d;if(!d||!waveOn()||!this.cell.d.length)return;const D=this.cell.draws,W=sz.width;
+    ctx.save();ctx.font='12px -apple-system,Segoe UI,sans-serif';
+    for(const z of d.zones||[]){if(!this.vis(z))continue;const y1=D.y(z.p1),y2=D.y(z.p2);if(y1==null||y2==null)continue;
+      let x1=z.from?D.x(this.sec(z.from)):null;if(x1==null)x1=D.x(this.cell.d.at(-1).time);if(x1==null)continue;x1=Math.max(0,x1);
+      const top=Math.min(y1,y2),h=Math.abs(y2-y1);ctx.fillStyle=z.fill||'rgba(38,166,154,.22)';ctx.fillRect(x1,top,W-x1,h);
+      ctx.strokeStyle=z.color||'#26a69a';ctx.lineWidth=1;ctx.strokeRect(x1+.5,top+.5,W-x1-1,h);
+      if(z.text){ctx.fillStyle=z.color||'#26a69a';ctx.textBaseline='top';ctx.fillText(z.text,x1+4,top+3)}}
+    for(const l of d.lines||[]){if(!this.vis(l))continue;const y=D.y(l.p);if(y==null)continue;
+      ctx.strokeStyle=l.color||'#ef5350';ctx.lineWidth=1;ctx.setLineDash([6,4]);ctx.beginPath();ctx.moveTo(0,y+.5);ctx.lineTo(W,y+.5);ctx.stroke();ctx.setLineDash([]);
+      if(l.text){ctx.fillStyle=l.color||'#ef5350';ctx.textBaseline='bottom';ctx.textAlign='right';ctx.fillText(l.text,W-8,y-2);ctx.textAlign='left'}}
+    // เส้นเชื่อมคลื่น (ระดับเดียวกันเชื่อมกัน)
+    const byDeg={};for(const L of d.labels||[]){if(!this.vis(L)||!L.link)continue;(byDeg[L.link]=byDeg[L.link]||[]).push(L)}
+    for(const k in byDeg){const pts=byDeg[k].map(L=>[D.x(this.sec(L.t)),D.y(L.p),L]).filter(p=>p[0]!=null&&p[1]!=null).sort((a,b)=>a[0]-b[0]);
+      if(pts.length<2)continue;ctx.strokeStyle=(pts[0][2].color||'#ffa726')+'aa';ctx.lineWidth=1.2;ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.stroke()}
+    ctx.textAlign='center';
+    for(const L of d.labels||[]){if(!this.vis(L))continue;const x=D.x(this.sec(L.t)),y=D.y(L.p);if(x==null||y==null||x<-40||x>W+40)continue;
+      const up=L.pos!=='below',fs=L.size||13;ctx.font=`bold ${fs}px -apple-system,Segoe UI,sans-serif`;ctx.textBaseline=up?'bottom':'top';
+      ctx.fillStyle=L.color||'#ffa726';ctx.fillText(L.text,x,up?y-6:y+6)}
+    ctx.restore()}
+}
+
 /* ---------- เครื่องมือวาด: Fibo Retracement, Long / Short Position (Risk : Reward) ---------- */
 const FIB_LV=[[0,'#787b86'],[0.236,'#f23645'],[0.382,'#ff9800'],[0.5,'#4caf50'],[0.618,'#089981'],[0.786,'#00bcd4'],[1,'#787b86']];
 const DRAW_TOOLS=['fib','long','short'];
@@ -697,6 +738,7 @@ class Cell{
     this.wm=LW.createTextWatermark(ch.panes()[0],{horzAlign:'center',vertAlign:'center',lines:[{text:'',color:'rgba(120,123,134,.12)',fontSize:56}]});
     this.shapes=new Shapes(this);this.c.attachPrimitive(this.shapes);
     this.draws=new Drawings(this);this.c.attachPrimitive(this.draws);this.draws.bind();
+    this.waves=new WaveLayer(this);this.c.attachPrimitive(this.waves);
     this.inds=c.inds.map(s=>new Ind(this,s));
     ch.subscribeCrosshairMove(p=>{this.hover=!!(p&&p.time);this.legend(p);
       if(syncing||!cfg.sync.cross||driver!==this)return;syncing=true;
@@ -744,7 +786,7 @@ class Cell{
     this.lines();
     try{const d=await klines(this.s,this.tf);if(id!==this.req)return;
       this.d=d;this.c.setData(d);this.applyLog();if(LONG.includes(this.tf)&&this.tf!=='1d'&&d.length<700)this.chart.timeScale().fitContent();else this.chart.timeScale().scrollToRealTime();this.st.hidden=true;
-      await this.ensureHTF(true);if(id!==this.req)return;
+      this.waves.load();await this.ensureHTF(true);if(id!==this.req)return;
       this.calc();this.open();
     }catch(e){if(id===this.req)this.st.textContent=e.message==='mt5auth'?'กดปุ่ม ซิงก์ ด้านบนเพื่อเข้าสู่ระบบก่อน':e.message==='mt5none'?'ยังไม่มีข้อมูลจาก MT5 ตรวจว่า EA ทำงานอยู่':e.message==='yhintra'?'สัญลักษณ์นี้มีเฉพาะ D / W / M / 3M':'โหลดข้อมูลไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองเลือกใหม่'}
   }
@@ -839,6 +881,7 @@ class Cell{
     else if(p>=0&&q<0){this.crossAt=this.d[i].time;fire(`${t} ตัดลง EMA${cfg.ind.ema2}`)}
   }
   closeWS(){const w=this.ws;this.ws=null;w?.close()}
+  waveNote(t){if(!this.wn){this.wn=document.createElement('div');this.wn.className='wn';this.lgT.after(this.wn)}this.wn.textContent=t;this.wn.hidden=!t}
   applyLog(){try{this.chart.priceScale('right').applyOptions({mode:cfg.charts[this.i]?.log?1:0})}catch(e){}}
   mt5tick(p,t){
     const sec=IND.TFS[this.tf],d=this.d,L=d.at(-1);
