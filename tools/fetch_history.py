@@ -62,7 +62,8 @@ def main():
                 'd': days, 'b': [rows[d] for d in days]}
         with open(os.path.join(out, fname(sym)), 'w') as f:
             json.dump(data, f, separators=(',', ':'))
-        index[sym] = {'f': fname(sym), 'first': days[0], 'last': days[-1], 'bars': len(days)}
+        index[sym] = {'f': fname(sym), 'first': days[0], 'last': days[-1], 'bars': len(days),
+                      'c': rows[days[-1]][3], 'pc': rows[days[-2]][3] if len(days) > 1 else None}
         print(f'{sym}: {len(days)} bars', file=sys.stderr)
         time.sleep(0.5)
     with open(os.path.join(out, 'index.json'), 'w') as f:

@@ -1116,7 +1116,10 @@ if(FB){
 setInterval(cloudUI,30000);
 
 const lists=()=>{buildWL();$('as').innerHTML=symOpts()};
-applyOHLC();lists();applyWL();build();renderAlerts();renderLog();hubBN();pollBB();setInterval(pollBB,5000);
+// ราคาปิดล่าสุดของหมวด Yahoo (ไม่มีราคาสด)
+async function yhQuotes(){try{const r=await fetch(HIST+'index.json?t='+Math.floor(Date.now()/36e5));if(!r.ok)return;const j=await r.json();
+  for(const t of [...Object.keys(YHI),...MISS]){const q=j.symbols[YHI[t]||t.replace('.','-')];if(q&&q.c!=null)onTick('yh:'+t,q.c,q.pc)}}catch(e){}}
+applyOHLC();lists();applyWL();yhQuotes();setInterval(yhQuotes,36e5);build();renderAlerts();renderLog();hubBN();pollBB();setInterval(pollBB,5000);
 resolve().then(()=>{lists();pollBB()});
 }
 </script>
