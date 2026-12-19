@@ -190,7 +190,8 @@ form input,form .go{grid-column:1/-1}
 .pop .ly.cur{color:var(--blue)}
 .pop .note{color:var(--mute);font-size:13px;padding:4px;margin:0 0 6px}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:var(--mute)}.dot.on{background:var(--up)}
-#ctxMenu button{}.wn{font-size:12px;color:#ffa726;margin:1px 0 2px}.wn[hidden]{display:none}
+#ctxMenu button{}.tabs2{display:flex;gap:4px;margin:2px 0 8px;background:#1e222d;border-radius:6px;padding:3px}.tabs2 button{flex:1;padding:6px;border-radius:5px}.tabs2 button.on{background:#2a2e39;color:#fff}
+.tpls{width:100%;text-align:left;padding:8px}.tpl{display:flex;align-items:flex-start;gap:6px;padding:6px 8px;border-radius:6px;cursor:pointer}.tpl:hover{background:#2a2e39}.tpl b{display:block;font-size:13px}.tpl small{color:#787b86;font-size:11px;line-height:1.35}.tpl>div{flex:1}.tpl .x{padding:2px 6px;color:#787b86}.tpl .x:hover{color:#ef5350}.wn{font-size:12px;color:#ffa726;margin:1px 0 2px}.wn[hidden]{display:none}
 #ctxMenu button{display:block;width:100%;text-align:left;padding:8px 12px}
 .pop hr{border:0;border-top:1px solid var(--ln);margin:8px 0}
 #toasts{position:fixed;right:12px;bottom:12px;display:grid;gap:8px;z-index:9;max-width:min(360px,calc(100vw - 24px))}
@@ -202,7 +203,13 @@ form input,form .go{grid-column:1/-1}
 </div>
 <div class="pop" id="indPop" hidden>
   <div class="gh">เพิ่มอินดิเคเตอร์ในกราฟที่เลือก</div>
+  <div class="tabs2"><button id="itA" class="on">อินดิเคเตอร์</button><button id="itB">เทมเพลต</button></div>
   <div class="sl" id="indList"></div>
+  <div id="tplBox" hidden>
+    <button id="tplSave" class="tpls">💾 บันทึกอินดิเคเตอร์ของกราฟนี้เป็นเทมเพลต…</button>
+    <div class="gh" style="margin-top:6px">เลือกเทมเพลต (แทนที่อินดิเคเตอร์ในกราฟที่เลือก)</div>
+    <div id="tplList"></div>
+  </div>
   <hr><div class="gh">แจ้งเตือนเมื่อ EMA ตัดกัน (กราฟที่เลือก)</div>
   <label><span>เปิดแจ้งเตือน</span><input id="crossCb" type="checkbox" class="sw"></label>
   <label><span>EMA เส้นเร็ว</span><input id="ema1" type="number" min="2" max="500"></label>
@@ -991,7 +998,32 @@ function symList(){const q=$('symQ').value.trim().toUpperCase();
   $('symList').querySelectorAll('button').forEach(x=>x.onclick=()=>setSym(x.dataset.s))}
 $('symBtn').onclick=()=>{$('symQ').value='';symList();openPop($('symPop'),$('symBtn'));if(!$('symPop').hidden)$('symQ').focus()};
 $('symQ').oninput=symList;
-$('indBtn').onclick=()=>openPop($('indPop'),$('indBtn'));
+$('indBtn').onclick=()=>{renderTpl();openPop($('indPop'),$('indBtn'))};
+/* ---------- เทมเพลตอินดิเคเตอร์ (เก็บในเครื่อง + ซิงก์ขึ้นคลาวด์) ---------- */
+let TPL=LS('tpls')||[];
+const saveTpl=()=>{SS('tpls',TPL);touch()};
+function indTab(b){$('itA').classList.toggle('on',!b);$('itB').classList.toggle('on',b);$('indList').hidden=b;$('tplBox').hidden=!b}
+$('itA').onclick=()=>indTab(false);$('itB').onclick=()=>{renderTpl();indTab(true)};
+function renderTpl(){
+  const box=$('tplList');if(!box)return;
+  box.innerHTML=TPL.length?'':'<div class="gh" style="padding:6px 8px">ยังไม่มีเทมเพลต</div>';
+  TPL.forEach((t,k)=>{const d=document.createElement('div');d.className='tpl';
+    const names=t.inds.map(x=>{try{const p=Object.assign(IND.defaults(x.type),x.p||{});return IND.types[x.type].label(p)}catch(e){return x.type}}).join(', ');
+    d.innerHTML=`<div><b></b><small></small></div><button class="x" title="ลบเทมเพลต" aria-label="ลบเทมเพลต">✕</button>`;
+    d.querySelector('b').textContent=t.name;d.querySelector('small').textContent=names||'(ไม่มีอินดิเคเตอร์)';
+    d.onclick=()=>{applyTpl(t);closePops()};
+    d.querySelector('.x').onclick=e=>{e.stopPropagation();if(confirm(`ลบเทมเพลต "${t.name}" ?`)){TPL.splice(k,1);saveTpl();renderTpl()}};
+    box.append(d)});
+}
+$('tplSave').onclick=()=>{const c=cells[act];if(!c)return;
+  const n=(prompt('ชื่อเทมเพลต',`เทมเพลต ${TPL.length+1}`)||'').trim();if(!n)return;
+  const inds=JSON.parse(JSON.stringify(cfg.charts[c.i].inds||[]));const k=TPL.findIndex(t=>t.name===n);
+  if(k>=0){if(!confirm(`มีเทมเพลต "${n}" อยู่แล้ว บันทึกทับไหม?`))return;TPL[k].inds=inds}else TPL.unshift({name:n,inds});
+  saveTpl();renderTpl()};
+function applyTpl(t){const c=cells[act];if(!c)return;
+  c.inds.forEach(x=>x.remove());const specs=JSON.parse(JSON.stringify(t.inds));cfg.charts[c.i].inds=specs;
+  c.inds=specs.map(sp=>new Ind(c,sp));save();c.renderLegendRows();
+  c.ensureHTF().then(()=>{c.inds.forEach(x=>x.run());c.calc()})}
 addEventListener('pointerdown',e=>{if(!e.target.closest('.pop,#symBtn,#indBtn,#layBtn,#cloudBtn,.ir button'))closePops()});
 addEventListener('keydown',e=>{if(e.key==='Escape'){closePops();setTool('cur')}});
 [['ema1','ema1'],['ema2','ema2']].forEach(([id,k])=>{const inp=$(id);inp.value=cfg.ind[k];
@@ -1061,10 +1093,10 @@ syncInputs();
 let db=null,user=null,stRef=null,pushT=null,mt5Hb=0,mt5Offs=[];
 const FB=window.FB_CONFIG&&window.firebase?window.FB_CONFIG:null;
 function schedulePush(){if(!user)return;clearTimeout(pushT);pushT=setTimeout(push,1500)}
-function push(){if(!stRef)return;stRef.set({t:localT,lays:JSON.stringify(LAY),hlines:JSON.stringify(cfg.hlines),draws:JSON.stringify(cfg.draws||{}),alerts:JSON.stringify(alerts)}).catch(()=>{})}
+function push(){if(!stRef)return;stRef.set({t:localT,tpls:JSON.stringify(TPL),lays:JSON.stringify(LAY),hlines:JSON.stringify(cfg.hlines),draws:JSON.stringify(cfg.draws||{}),alerts:JSON.stringify(alerts)}).catch(()=>{})}
 function applyRemote(r){
   applying=true;
-  try{LAY=JSON.parse(r.lays);cfg.hlines=JSON.parse(r.hlines||'{}');cfg.draws=JSON.parse(r.draws||'{}');alerts=JSON.parse(r.alerts||'[]').map(a=>({...a,s:mig(a.s)}));
+  try{LAY=JSON.parse(r.lays);cfg.hlines=JSON.parse(r.hlines||'{}');cfg.draws=JSON.parse(r.draws||'{}');if(r.tpls){TPL=JSON.parse(r.tpls);SS('tpls',TPL);renderTpl()}alerts=JSON.parse(r.alerts||'[]').map(a=>({...a,s:mig(a.s)}));
     localT=r.t;SS('t',localT);SS('alerts',alerts);
     if(!LAY.list[LAY.cur])LAY.cur=Object.keys(LAY.list)[0];
     loadLayout(LAY.cur);renderAlerts();applyOHLC();
