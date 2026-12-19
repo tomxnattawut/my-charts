@@ -46,7 +46,7 @@ svg{display:block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-wi
   <span class="sep"></span>
   <button id="cloudBtn" class="symb" aria-label="ซิงก์คลาวด์และ MT5"><svg viewBox="0 0 24 24"><path d="M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6.1 9.5 4.3 4.3 0 0 0 7 18z"/></svg><span id="cloudTxt" style="font-weight:400;font-size:13px">ซิงก์</span></button>
   <button id="wlBtn" aria-label="ซ่อนหรือแสดงรายการดู" title="ซ่อน / แสดงรายการดู" style="margin-left:auto"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 12h8M8 15h8"/></svg></button>
-  <button id="alBtn" aria-label="แจ้งเตือน"><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg></button>
+  <button id="tsBtn" class="tsb" aria-label="เปิดแถบเทรด">เทรด</button><button id="alBtn" aria-label="แจ้งเตือน"><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg></button>
 </header>
 
 <style>
@@ -174,7 +174,7 @@ form input,form .go{grid-column:1/-1}
       <h3>ประวัติ</h3>
       <div class="log" id="log"></div>
     </div>
-    <div class="pane" id="portPane" hidden><div id="tside"></div><div id="port"></div></div>
+    <div class="pane" id="portPane" hidden><div id="tside"><div class="tsh"><b>เทรด</b><button id="tsX" aria-label="ปิดแถบเทรด">✕</button></div><p class="tse"></p></div><div id="port"></div></div>
     <div class="src">คริปโตจาก Binance · หุ้นและทองจาก Bybit (xStocks หรือสัญญาหุ้น) ซื้อขาย 24 ชม. นอกเวลาตลาดราคาอาจต่างจากของจริง · PAXG = โทเคนทองคำ</div>
   </aside>
 </div>
@@ -214,6 +214,14 @@ form input,form .go{grid-column:1/-1}
 .tbar span{color:#c0c0c0}.tbar .ti{color:#9aa0a6;padding:0 4px}.tbar .warn{color:#f5c518}
 .mgr{position:absolute;left:6px;bottom:56px;z-index:6;width:350px;max-width:calc(100% - 80px);background:rgba(20,20,30,.95);border:1px solid #373737;font:11px Arial,sans-serif;padding:4px}
 .mgr[hidden]{display:none}.tbopen{position:absolute;left:6px;bottom:28px;z-index:6;background:rgba(30,144,255,.85);color:#fff;border:0;padding:3px 9px;font:bold 11px Arial,sans-serif;border-radius:3px}.tbopen[hidden]{display:none}.mgr .mh{display:flex;justify-content:space-between;align-items:center;color:#fff;font-size:12px;padding:2px}
+#tside .tsh{display:none}#tside .tse{margin:6px 10px;color:var(--mute);font-size:12px}#tside .tse[hidden]{display:none}.tsb{display:none;font:bold 13px Arial,sans-serif;color:#fff;background:#2962ff;border-radius:6px;padding:4px 10px}.tsb.on{background:#1e90ff}
+@media(max-width:860px){.tsb{display:inline-flex;align-items:center}
+  body.tsOpen aside{display:flex!important}
+  body.tsOpen #tside{position:fixed;left:0;right:0;bottom:0;z-index:60;background:#13151f;border-top:2px solid #2962ff;max-height:62vh;overflow:auto;padding-bottom:env(safe-area-inset-bottom);box-shadow:0 -6px 20px rgba(0,0,0,.6)}
+  body.tsOpen #tside .tsh{display:flex;justify-content:space-between;align-items:center;padding:6px 10px 0;color:#fff;font-size:14px}
+  #tside .tsh button{background:#333;color:#fff;border:0;border-radius:4px;padding:4px 10px;font-size:14px}
+  #tside .tbar button{min-height:32px;font-size:13px;padding:4px 10px}#tside .tbar input,#tside .tbar select,#tside .tbar output{height:32px;font-size:13px}
+  #tside .mgr button{min-height:32px;font-size:12px}}
 #tside .tbar{position:static;max-width:none;margin:6px 8px 2px;border:1px solid #373737;background:#1b1b24;padding:5px;gap:4px}
 #tside .tbar .th{flex-basis:100%;color:#c0c0c0;font:12px Arial,sans-serif;padding:0 0 3px}#tside .tbar .th b{color:#fff}
 #tside .tbar .ti{flex-basis:100%;padding:2px 0 0}#tside .tbar input.rk{width:70px}#tside .tbar output{min-width:52px}
@@ -730,7 +738,8 @@ function updTbar(){for(const c of cells){const bar=c.tbar;if(!bar)continue;
   // ปุ่มเล็กสำหรับเรียกแถบเทรด (ซ่อนแถบไว้ไม่ให้บังกราฟ)
   // แถบเทรดอยู่ในแท็บพอร์ตด้านขวา แสดงเฉพาะของกราฟที่เลือกอยู่
   if(bar.parentNode!==$('tside'))$('tside').append(bar);
-  if(!show||cells[act]!==c){bar.hidden=true;c.mgr&&(c.mgr.hidden=true);continue}
+  if(!show||cells[act]!==c){bar.hidden=true;c.mgr&&(c.mgr.hidden=true);if(cells[act]===c){const e=document.querySelector('#tside .tse');e.textContent=!canTrade()?'ยังส่งคำสั่งไม่ได้: EA TradeBridge ออฟไลน์ หรือยังไม่เปิด AllowTrading':'กราฟนี้ ('+nm(c.s)+') ไม่มีใน MT5 · แตะกราฟ US30 / USTEC / XAUUSD';e.hidden=false}continue}
+  document.querySelector('#tside .tse').hidden=true;
   if(bar.dataset.k!=='1'){bar.dataset.k='1';
     bar.innerHTML=`<div class="th">เทรด <b class="tn"></b> <span class="tf2"></span></div><button data-a="tool">TOOL</button><button data-a="dir"></button><button data-a="mode"></button><button data-a="split"></button>
       <select data-k="rm" aria-label="หน่วยความเสี่ยง"><option value="amt">$</option><option value="pct">%</option></select><input data-k="rk" type="number" step="any" min="0" class="rk" aria-label="ความเสี่ยง">
@@ -1282,6 +1291,8 @@ $('tDel').onclick=()=>{const s=cells[act].s;delete cfg.hlines[s];cfg.draws&&dele
 
 /* ---------- แผงด้านขวา ---------- */
 const tab=k=>{[['W','watchPane'],['A','alertPane'],['P','portPane']].forEach(([t,p])=>{$('tab'+t).classList.toggle('on',t===k);$(p).hidden=t!==k});if(k==='P')renderPort()};
+$('tsBtn').onclick=()=>{const on=document.body.classList.toggle('tsOpen');$('tsBtn').classList.toggle('on',on);if(on){tab('P');updTbar()}};
+$('tsX').onclick=()=>{document.body.classList.remove('tsOpen');$('tsBtn').classList.remove('on')};
 $('tabW').onclick=()=>tab('W');$('tabA').onclick=()=>tab('A');$('tabP').onclick=()=>tab('P');
 $('alBtn').onclick=()=>{tab(false);$('as').value=cells[act].s;ph();$('ap').focus()};
 const ph=()=>{const t=tick[$('as').value];$('ap').placeholder=t?'ราคา (ตอนนี้ '+fmt(t.p)+')':'ราคา'};
