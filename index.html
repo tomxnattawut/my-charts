@@ -76,6 +76,7 @@ svg{display:block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-wi
 .lg .t{font-size:14px}.lg .t b{font-weight:600}
 .lg i{font-style:normal;color:var(--mute);margin-right:3px}
 .st[hidden]{display:none}
+body.nohlc .lg .o{display:none}
 .lg .ir{pointer-events:auto;display:flex;align-items:center;gap:6px;font-size:12px;line-height:1.5;width:max-content;max-width:100%;padding:0 4px;margin-left:-4px;border-radius:4px}
 .lg .ir:hover,.plg .ir:hover{background:rgba(42,46,57,.7)}
 .ir .n{color:#b2b5be;white-space:nowrap}.ir.hid .n{color:var(--mute);text-decoration:line-through}
@@ -253,7 +254,7 @@ const symOpts=()=>groups().map(([g,l])=>`<optgroup label="${g}">${l.map(s=>`<opt
 const def={layout:4,charts:[{s:'bn:BTCUSDT',tf:'1h'},{s:'bn:BTCUSDT',tf:'5m'},{s:'bbs:NVDAXUSDT',tf:'1h'},{s:'bn:PAXGUSDT',tf:'1h'}],ind:{ema1:14,ema2:60,rsi:14},cross:[false,false,false,false],hlines:{}};
 const cfg=Object.assign({},def,LS('cfg')||{});
 def.sync={sym:false,tf:false,cross:true,time:false,range:false};
-const pick=()=>JSON.parse(JSON.stringify({split:cfg.split,layout:cfg.layout,charts:cfg.charts,ind:cfg.ind,cross:cfg.cross,sync:cfg.sync}));
+const pick=()=>JSON.parse(JSON.stringify({hideOHLC:!!cfg.hideOHLC,split:cfg.split,layout:cfg.layout,charts:cfg.charts,ind:cfg.ind,cross:cfg.cross,sync:cfg.sync}));
 let LAY=LS('lays');
 if(LAY&&LAY.list&&LAY.list[LAY.cur])Object.assign(cfg,JSON.parse(JSON.stringify(LAY.list[LAY.cur])));
 cfg.sync=Object.assign({},def.sync,cfg.sync||{});
@@ -603,18 +604,20 @@ class Drawings{
   cancel(){if(this.tmp){this.tmp=null;this.chart.applyOptions({handleScroll:true,handleScale:true});this.req?.()}}
   remove(id){this.store(this.list().filter(o=>o.id!==id));if(drawSel?.id===id)drawSel=null}
 }
+function applyOHLC(){document.body.classList.toggle('nohlc',!!cfg.hideOHLC)}
 function resetView(cell){
   const ch=cell.chart;ch.timeScale().resetTimeScale();
   ch.panes().forEach(p=>{try{p.priceScale('right').applyOptions({autoScale:true})}catch(e){}});
   ch.timeScale().scrollToRealTime();
 }
 function openCtx(cell,o,x,y){
-  const m=$('ctxMenu'),it=[['reset','รีเซ็ตมุมมองกราฟ']];
+  const m=$('ctxMenu'),it=[['reset','รีเซ็ตมุมมองกราฟ'],['ohlc',cfg.hideOHLC?'แสดงค่า O H L C':'ซ่อนค่า O H L C']];
   if(o)it.push(['del','ลบรูปวาดนี้']);
   if(cell.draws.list().length)it.push(['delAll',`ลบรูปวาดทั้งหมดของ ${nm(cell.s)}`]);
   m.innerHTML=it.map(([k,t])=>`<button data-k="${k}">${esc(t)}</button>`).join('');
   m.querySelectorAll('button').forEach(b=>b.onclick=()=>{m.hidden=true;const k=b.dataset.k;
-    if(k==='reset')resetView(cell);else if(k==='del')cell.draws.remove(o.id);else if(k==='delAll'){drawSel=null;cell.draws.store([])}});
+    if(k==='ohlc'){cfg.hideOHLC=!cfg.hideOHLC;save();applyOHLC()}
+    else if(k==='reset')resetView(cell);else if(k==='del')cell.draws.remove(o.id);else if(k==='delAll'){drawSel=null;cell.draws.store([])}});
   closePops();m.hidden=false;m.style.left=Math.min(x,innerWidth-m.offsetWidth-8)+'px';m.style.top=Math.min(y,innerHeight-m.offsetHeight-8)+'px';
 }
 addEventListener('keydown',e=>{
@@ -929,7 +932,7 @@ let delArm=false;
 function syncInputs(){$('ema1').value=cfg.ind.ema1;$('ema2').value=cfg.ind.ema2;$('layName').textContent=LAY.list[LAY.cur].name}
 function loadLayout(id){
   LAY.cur=id;const L=JSON.parse(JSON.stringify(LAY.list[id]));
-  if(L.layout){cfg.split=L.split;cfg.layout=L.layout;cfg.charts=L.charts.map(c=>({...c,s:mig(c.s)}));cfg.ind=L.ind;cfg.cross=L.cross;cfg.sync=Object.assign({},def.sync,L.sync||{})}
+  if(L.layout){cfg.hideOHLC=!!L.hideOHLC;applyOHLC();cfg.split=L.split;cfg.layout=L.layout;cfg.charts=L.charts.map(c=>({...c,s:mig(c.s)}));cfg.ind=L.ind;cfg.cross=L.cross;cfg.sync=Object.assign({},def.sync,L.sync||{})}
   act=0;syncInputs();build();save();renderLayPop();
 }
 function renderLayPop(){
@@ -970,7 +973,7 @@ function applyRemote(r){
   try{LAY=JSON.parse(r.lays);cfg.hlines=JSON.parse(r.hlines||'{}');cfg.draws=JSON.parse(r.draws||'{}');alerts=JSON.parse(r.alerts||'[]').map(a=>({...a,s:mig(a.s)}));
     localT=r.t;SS('t',localT);SS('alerts',alerts);
     if(!LAY.list[LAY.cur])LAY.cur=Object.keys(LAY.list)[0];
-    loadLayout(LAY.cur);renderAlerts();
+    loadLayout(LAY.cur);renderAlerts();applyOHLC();
   }catch(e){}
   applying=false;
 }
@@ -1019,7 +1022,7 @@ if(FB){
 setInterval(cloudUI,30000);
 
 const lists=()=>{buildWL();$('as').innerHTML=symOpts()};
-lists();applyWL();build();renderAlerts();renderLog();hubBN();pollBB();setInterval(pollBB,5000);
+applyOHLC();lists();applyWL();build();renderAlerts();renderLog();hubBN();pollBB();setInterval(pollBB,5000);
 resolve().then(()=>{lists();pollBB()});
 }
 </script>
