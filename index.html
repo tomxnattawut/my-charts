@@ -174,7 +174,7 @@ form input,form .go{grid-column:1/-1}
       <h3>ประวัติ</h3>
       <div class="log" id="log"></div>
     </div>
-    <div class="pane" id="portPane" hidden><div id="port"></div></div>
+    <div class="pane" id="portPane" hidden><div id="tside"></div><div id="port"></div></div>
     <div class="src">คริปโตจาก Binance · หุ้นและทองจาก Bybit (xStocks หรือสัญญาหุ้น) ซื้อขาย 24 ชม. นอกเวลาตลาดราคาอาจต่างจากของจริง · PAXG = โทเคนทองคำ</div>
   </aside>
 </div>
@@ -214,6 +214,10 @@ form input,form .go{grid-column:1/-1}
 .tbar span{color:#c0c0c0}.tbar .ti{color:#9aa0a6;padding:0 4px}.tbar .warn{color:#f5c518}
 .mgr{position:absolute;left:6px;bottom:56px;z-index:6;width:350px;max-width:calc(100% - 80px);background:rgba(20,20,30,.95);border:1px solid #373737;font:11px Arial,sans-serif;padding:4px}
 .mgr[hidden]{display:none}.tbopen{position:absolute;left:6px;bottom:28px;z-index:6;background:rgba(30,144,255,.85);color:#fff;border:0;padding:3px 9px;font:bold 11px Arial,sans-serif;border-radius:3px}.tbopen[hidden]{display:none}.mgr .mh{display:flex;justify-content:space-between;align-items:center;color:#fff;font-size:12px;padding:2px}
+#tside .tbar{position:static;max-width:none;margin:6px 8px 2px;border:1px solid #373737;background:#1b1b24;padding:5px;gap:4px}
+#tside .tbar .th{flex-basis:100%;color:#c0c0c0;font:12px Arial,sans-serif;padding:0 0 3px}#tside .tbar .th b{color:#fff}
+#tside .tbar .ti{flex-basis:100%;padding:2px 0 0}#tside .tbar input.rk{width:70px}#tside .tbar output{min-width:52px}
+#tside .mgr{position:static;width:auto;max-width:none;margin:4px 8px}#tside .mgr .mb{grid-template-columns:repeat(3,1fr)}
 .mgr .ms{padding:3px 2px 5px}.mgr .mb{display:grid;grid-template-columns:repeat(5,auto);gap:3px}.mgr button{background:#3c3c3c;color:#fff;border:0;padding:3px 4px;font:11px Arial,sans-serif}
 .mgr button.r{background:#b22222}.mgr button.g{background:#2e8b57}.mgr button.br{background:#8b4513}.mgr button.b{background:#4682b4}.mgr button.y{background:#b8860b}
 .mgr .mx{background:#b22222;padding:1px 6px}.mgr .mr{display:flex;justify-content:space-between;align-items:center;font-family:Consolas,monospace;padding:2px;gap:4px}
@@ -659,7 +663,7 @@ function renderPort(){const box=$('port');if(!box||$('portPane').hidden)return;
   for(const p of TRADE.pos||[])h+=`<tr class="cl" data-s="${esc(p.s)}"><td>${esc(p.s)}</td><td class="${p.b?'up':'dn'}">${p.b?'BUY':'SELL'}</td><td class="r">${p.v}</td><td class="r ${cls(p.pl)}">${money(p.pl)}${ct?`<div class="acts"><button data-a="close" data-k="${p.k}" title="ปิดทั้งหมด">ปิด</button><button data-a="half" data-k="${p.k}" title="ปิด 50%">½</button><button data-a="be" data-k="${p.k}" title="ย้าย SL ไป BE">BE</button></div>`:''}</td></tr>`;
   for(const o of TRADE.ord||[])h+=`<tr class="cl" data-s="${esc(o.s)}"><td>${esc(o.s)}</td><td>${esc(o.ty)}</td><td class="r">${o.v}</td><td class="r">@ ${o.o}${ct?`<div class="acts"><button data-a="del" data-k="${o.k}">ลบ</button></div>`:''}</td></tr>`;
   if(!(TRADE.pos||[]).length&&!(TRADE.ord||[]).length)h+='<tr><td colspan="4" class="pst">ไม่มีออเดอร์เปิดอยู่</td></tr>';
-  box.innerHTML=h+'</tbody></table>'+(ct?`<p class="pst">รับคำสั่งจากเว็บ: เปิด · ส่งได้อีก ${a.left??'–'} คำสั่งวันนี้ · MaxLot ${a.maxLot}${(TRADE.pos||[]).length?' <button id="closeAllBtn">ปิดทุกออเดอร์</button>':''}<br>เปิดออเดอร์: เลือกเครื่องมือ Long/Short บนกราฟ แล้วกด "ส่งคำสั่ง" ที่แถบด้านล่างกราฟ</p>`:
+  box.innerHTML=h+'</tbody></table>'+(ct?`<p class="pst">รับคำสั่งจากเว็บ: เปิด · ส่งได้อีก ${a.left??'–'} คำสั่งวันนี้ · MaxLot ${a.maxLot}${(TRADE.pos||[]).length?' <button id="closeAllBtn">ปิดทุกออเดอร์</button>':''}<br>แถบเทรดด้านบนใช้กับกราฟที่เลือกอยู่ (คลิกกราฟเพื่อเปลี่ยน)</p>`:
     `<p class="pst">${a.allow?'EA เปิดรับคำสั่งแล้ว แต่ปุ่ม Algo Trading ใน MT5 ปิดอยู่':'อ่านอย่างเดียว · เปิดรับคำสั่งจากเว็บได้ที่ AllowTrading ในหน้าตั้งค่า EA TradeBridge'}</p>`)+'</div>';
   box.querySelectorAll('.acts button').forEach(b=>b.onclick=e=>{e.stopPropagation();const k=b.dataset.k,a2=b.dataset.a,o=[...(TRADE.pos||[]),...(TRADE.ord||[])].find(x=>String(x.k)===k);if(!o)return;
     if(a2==='close'&&confirm(`ปิด ${o.b?'BUY':'SELL'} ${o.s} ${o.v} lot ทั้งหมด? P/L ${money(o.pl)}`))sendCmd({a:'close',k},`ปิด ${o.s}`);
@@ -724,13 +728,11 @@ function tbSet(c,o,fn){if(!o)return;fn(o);c.draws.store(c.draws.list())}
 function updTbar(){for(const c of cells){const bar=c.tbar;if(!bar)continue;
   const show=!!(canTrade()&&TRADE.syms?.[tkey(c.s)]&&c.d.length);
   // ปุ่มเล็กสำหรับเรียกแถบเทรด (ซ่อนแถบไว้ไม่ให้บังกราฟ)
-  if(!c.tbBtn){const b=c.tbBtn=document.createElement('button');b.className='tbopen';b.textContent='เทรด ▸';b.title='เปิดแถบเครื่องมือเทรด';
-    b.onclick=e=>{e.stopPropagation();c.tbOpen=true;updTbar()};['pointerdown','touchstart'].forEach(ev=>b.addEventListener(ev,e=>e.stopPropagation(),{passive:true}));c.el.append(b)}
-  if(!show){bar.hidden=true;bar.dataset.k='';c.tbBtn.hidden=true;c.mgr&&(c.mgr.hidden=true);continue}
-  if(!c.tbOpen&&!(c.toolId&&c.draws.list().some(x=>x.id===c.toolId))){bar.hidden=true;c.tbBtn.hidden=false;c.mgrOn=false;c.mgr&&(c.mgr.hidden=true);continue}
-  c.tbBtn.hidden=true;
+  // แถบเทรดอยู่ในแท็บพอร์ตด้านขวา แสดงเฉพาะของกราฟที่เลือกอยู่
+  if(bar.parentNode!==$('tside'))$('tside').append(bar);
+  if(!show||cells[act]!==c){bar.hidden=true;c.mgr&&(c.mgr.hidden=true);continue}
   if(bar.dataset.k!=='1'){bar.dataset.k='1';
-    bar.innerHTML=`<button data-a="hide" title="ซ่อนแถบเทรด">◂</button><button data-a="tool">TOOL</button><button data-a="dir"></button><button data-a="mode"></button><button data-a="split"></button>
+    bar.innerHTML=`<div class="th">เทรด <b class="tn"></b> <span class="tf2"></span></div><button data-a="tool">TOOL</button><button data-a="dir"></button><button data-a="mode"></button><button data-a="split"></button>
       <select data-k="rm" aria-label="หน่วยความเสี่ยง"><option value="amt">$</option><option value="pct">%</option></select><input data-k="rk" type="number" step="any" min="0" class="rk" aria-label="ความเสี่ยง">
       <output class="prof">-</output><span>Lot</span><output class="lot">-</output><span>SL</span><input data-k="sl" type="number" step="any" min="0" aria-label="ระยะ SL">
       <span>RR</span><input data-k="rr" type="number" step="0.1" min="0.1" class="sm" aria-label="RR"><span>TP</span><input data-k="n" type="number" min="1" max="3" class="xs" aria-label="จำนวน TP">
@@ -741,7 +743,6 @@ function updTbar(){for(const c of cells){const bar=c.tbar;if(!bar)continue;
     bar.querySelector('[data-k=rr]').onchange=e=>{const v=+e.target.value;if(v>0){cfg.tb.rr=v;tbSet(c,toolOf(c),o=>{const d=Math.abs(o.e-o.sl);o.tp=o.type==='long'?o.e+d*v:o.e-d*v})}save();tbInfo(c,bar)};
     bar.querySelector('[data-k=sl]').onchange=e=>{const v=+e.target.value;if(v>0)tbSet(c,toolOf(c),o=>{const rr=Math.abs(o.tp-o.e)/Math.abs(o.e-o.sl);o.sl=o.type==='long'?o.e-v:o.e+v;o.tp=o.type==='long'?o.e+v*rr:o.e-v*rr});tbInfo(c,bar)};
     bar.querySelectorAll('button[data-a]').forEach(btn=>btn.onclick=()=>{const a=btn.dataset.a,o=toolOf(c);
-      if(a==='hide'){if(o&&o.id===c.toolId){c.draws.remove(o.id)}c.toolId=null;c.tbOpen=false;c.mgrOn=false;updTbar();return}
       if(a==='tool'){if(o){c.draws.remove(o.id);c.toolId=null}else newTool(c)}
       else if(a==='dir'){cfg.tb.buy=!cfg.tb.buy;save();tbSet(c,o,o=>{const d=Math.abs(o.e-o.sl),rr=Math.abs(o.tp-o.e)/d;o.type=cfg.tb.buy?'long':'short';
         if(cfg.tb.m==='mkt')o.e=livePx(c,cfg.tb.buy)||o.e;o.sl=cfg.tb.buy?o.e-d:o.e+d;o.tp=cfg.tb.buy?o.e+d*rr:o.e-d*rr})}
@@ -755,7 +756,7 @@ function updTbar(){for(const c of cells){const bar=c.tbar;if(!bar)continue;
 function tbInfo(c,bar){const tb=cfg.tb,o=toolOf(c),q=s0=>bar.querySelector(s0),focus=document.activeElement;
   if(o&&(o.type==='long')!==tb.buy&&drawSel&&drawSel.cell===c&&drawSel.id===o.id){tb.buy=o.type==='long'}
   if(o)tbFollow(c,o);
-  q('[data-a=tool]').classList.toggle('on',!!o);
+  q('[data-a=tool]').classList.toggle('on',!!o);q('.tn').textContent=tkey(c.s);q('.tf2').textContent='· กราฟ '+(cells.indexOf(c)+1)+' · '+c.tf;
   const d=q('[data-a=dir]');d.textContent=tb.buy?'BUY':'SELL';d.className=tb.buy?'buy':'sell';
   const m=q('[data-a=mode]');m.textContent=tb.m==='mkt'?'MKT':'PEND';m.classList.toggle('pend',tb.m!=='mkt');m.title=tb.m==='mkt'?'ราคาตลาด: เส้นเข้าตามราคาจริง':'รอราคา: เข้าที่เส้นที่วาง';
   const sp=q('[data-a=split]');sp.textContent=(tb.sp||1)+'X';sp.classList.toggle('pend',tb.sp>=2);sp.title='แยกไม้เข้าเมื่อราคาย่อ: 1X = ปิด';
@@ -778,7 +779,7 @@ function tbSend(c,o){const r=tbCalc(c,o),tb=cfg.tb;if(!r)return;
 // ---------- หน้าต่าง MANAGE แบบ TM5 ----------
 function renderMgr(c){let m=c.mgr;if(!c.mgrOn||c.tbar.hidden){if(m)m.hidden=true;c.tbar.querySelector('[data-a=mgr]')?.classList.remove('on');return}
   c.tbar.querySelector('[data-a=mgr]')?.classList.add('on');
-  if(!m){m=c.mgr=document.createElement('div');m.className='mgr';c.el.append(m);['pointerdown','touchstart','wheel'].forEach(ev=>m.addEventListener(ev,e=>e.stopPropagation(),{passive:true}))}
+  if(!m){m=c.mgr=document.createElement('div');m.className='mgr';c.tbar.after(m);['pointerdown','touchstart','wheel'].forEach(ev=>m.addEventListener(ev,e=>e.stopPropagation(),{passive:true}))}
   const k=tkey(c.s),P=(TRADE.pos||[]).filter(p=>p.s===k),nP=(TRADE.ord||[]).filter(p=>p.s===k).length;
   const lb=P.filter(p=>p.b).reduce((x,p)=>x+p.v,0),ls=P.filter(p=>!p.b).reduce((x,p)=>x+p.v,0),pl=P.reduce((x,p)=>x+(+p.pl||0),0);
   m.hidden=false;
@@ -1137,7 +1138,7 @@ class Cell{
     if(bt===L.time)this.tick({...L,high:Math.max(L.high,p),low:Math.min(L.low,p),close:p,volume:(L.volume||0)+1},false);
     else this.tick({time:bt,open:p,high:p,low:p,close:p,volume:1},false);
   }
-  destroy(){this.req++;clearInterval(this.htfTimer);clearTimeout(this.calcT);this.closeWS();this.chart.remove();this.el.remove()}
+  destroy(){this.tbar?.remove();this.mgr?.remove();this.req++;clearInterval(this.htfTimer);clearTimeout(this.calcT);this.closeWS();this.chart.remove();this.el.remove()}
 }
 setInterval(()=>cells.forEach(c=>c.layoutLegends()),600);
 
@@ -1217,7 +1218,7 @@ dragger($('aspl'),e=>{const r=document.querySelector('.wrap').getBoundingClientR
 addEventListener('resize',()=>{applySplit();applyWL()});
 function setAct(i){act=i;cells.forEach((c,k)=>c.el.classList.toggle('act',k===i));const c=cells[i];if(!c)return;
   $('symTxt').textContent=nm(c.s);$('tfs').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.tf===c.tf));
-  $('crossCb').checked=!!cfg.cross[i];paintWL()}
+  $('crossCb').checked=!!cfg.cross[i];paintWL();try{updTbar()}catch(e){}}
 function setSym(s){(cfg.sync.sym?cells:[cells[act]]).forEach(c=>{if(c.s===s&&c!==cells[act])return;c.s=s;cfg.charts[c.i].s=s;c.load()});save();setAct(act);closePops()}
 function setTF(tf){(cfg.sync.tf?cells:[cells[act]]).forEach(c=>{if(c.tf===tf&&c!==cells[act])return;c.tf=tf;cfg.charts[c.i].tf=tf;c.load()});save();setAct(act)}
 function setTool(t){tool=t;setTimeout(updTouch);cells.forEach(c=>{c.draws?.cancel();c.box.classList.toggle('draw',t!=='cur')});
