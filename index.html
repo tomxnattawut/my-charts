@@ -147,12 +147,17 @@ form input,form .go{grid-column:1/-1}
 .empty{color:var(--mute);font-size:13px}
 .log p{margin:0 0 6px;font-size:13px;color:var(--mute)}
 #notif{border:1px solid var(--ln);width:100%;margin-bottom:12px}
+.port .acc{display:grid;grid-template-columns:1fr auto;gap:3px 10px;padding:10px;font-size:13px;border-bottom:1px solid var(--ln)}
+.port .acc b{text-align:right;font-weight:600}.port .pst{padding:8px 10px;font-size:12px;color:var(--mute);margin:0}
+.port table{width:100%;border-collapse:collapse;font-size:12px}.port td,.port th{padding:6px 8px;text-align:left;border-bottom:1px solid var(--ln)}
+.port th{color:var(--mute);font-weight:400}.port td.r,.port th.r{text-align:right}.port tr.cl{cursor:pointer}.port tr.cl:hover{background:#2a2e39}
+.up{color:#26a69a}.dn{color:#ef5350}.uidb{font:12px monospace;word-break:break-all;background:#1e222d;padding:6px;border-radius:4px;display:block;margin:4px 0}
 .src{font-size:12px;color:var(--mute);padding:10px;border-top:1px solid var(--ln)}
 @media(max-width:860px){aside{border-left:0;border-top:4px solid #0c0e15}.pane{max-height:none}}
 </style>
   <div class="aspl" id="aspl"></div>
   <aside>
-    <div class="tabs"><button id="tabW" class="on">รายการดู</button><button id="tabA">แจ้งเตือน</button></div>
+    <div class="tabs"><button id="tabW" class="on">รายการดู</button><button id="tabA">แจ้งเตือน</button><button id="tabP">พอร์ต</button></div>
     <div class="pane" id="watchPane">
       <table class="wl"><thead><tr><th>สัญลักษณ์</th><th>ล่าสุด</th><th>เปลี่ยน%</th></tr></thead><tbody id="wl"></tbody></table>
     </div>
@@ -169,6 +174,7 @@ form input,form .go{grid-column:1/-1}
       <h3>ประวัติ</h3>
       <div class="log" id="log"></div>
     </div>
+    <div class="pane" id="portPane" hidden><div id="port"></div></div>
     <div class="src">คริปโตจาก Binance · หุ้นและทองจาก Bybit (xStocks หรือสัญญาหุ้น) ซื้อขาย 24 ชม. นอกเวลาตลาดราคาอาจต่างจากของจริง · PAXG = โทเคนทองคำ</div>
   </aside>
 </div>
@@ -576,6 +582,46 @@ class WaveLayer{
     ctx.restore()}
 }
 
+/* ---------- ออเดอร์จริงจาก MT5 (TradeBridge, อ่านอย่างเดียว) ---------- */
+let TRADE=null;
+const tradeOn=()=>TRADE&&!TRADE.off&&TRADE.t&&Date.now()/1000-TRADE.t<120;
+const tkey=id=>isMT(id)?raw(id):(id==='bbl:XAUUSDT'||id==='bn:PAXGUSDT'||id==='yh:GOLD')?'XAUUSD':nm(id);
+const money=v=>{const c=TRADE?.acct?.cur;const s=(v<0?'-':'')+(c==='USD'?'$':c==='USC'?'¢':'')+Math.abs(v).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});return c&&c!=='USD'&&c!=='USC'?s+' '+c:s};
+class TradeLayer{
+  constructor(cell){this.cell=cell}
+  attached(a){this.req=a.requestUpdate}
+  detached(){}
+  updateAllViews(){}
+  paneViews(){return [{zOrder:()=>'top',renderer:()=>({draw:t=>t.useMediaCoordinateSpace(({context,mediaSize})=>{try{this.draw(context,mediaSize)}catch(e){}})})}]}
+  draw(ctx,sz){if(!tradeOn()||cfg.hideTrades||!this.cell.d.length)return;const k=tkey(this.cell.s),D=this.cell.draws,W=sz.width,F=v=>{try{return this.cell.c.priceFormatter().format(+v)}catch(e){return v}};
+    const items=[...(TRADE.pos||[]).filter(p=>p.s===k).map(p=>({...p,pos:1})),...(TRADE.ord||[]).filter(p=>p.s===k)];if(!items.length)return;
+    ctx.save();ctx.font='11px -apple-system,Segoe UI,sans-serif';ctx.textAlign='right';
+    const line=(p,col,dash,txt,below)=>{const y=D.y(p);if(y==null)return;ctx.strokeStyle=col;ctx.lineWidth=1;ctx.setLineDash(dash);ctx.beginPath();ctx.moveTo(0,Math.round(y)+.5);ctx.lineTo(W,Math.round(y)+.5);ctx.stroke();ctx.setLineDash([]);
+      if(txt){const w=ctx.measureText(txt).width+10,x=W-8,ty=below?y+2:y-16;ctx.fillStyle='rgba(19,23,34,.85)';ctx.fillRect(x-w+2,ty,w,14);ctx.fillStyle=col;ctx.textBaseline='top';ctx.fillText(txt,x-3,ty+2)}};
+    for(const o of items){
+      const side=o.b?'BUY':'SELL';
+      if(o.pos){const plc=o.pl>=0?'#26a69a':'#ef5350';line(o.o,'#b2b5be',[],`${side} ${o.v} · P/L ${money(o.pl)}`,true);ctx.fillStyle=plc}
+      else line(o.o,'#b2b5be',[4,3],`${o.ty} ${o.v} @ ${F(o.o)}`,true);
+      const risk=o.sl>0?Math.abs(o.o-o.sl):0;
+      if(o.sl>0){const be=o.b?o.sl>=o.o:o.sl<=o.o;line(o.sl,'#ef5350',[],`SL${be?' (BE)':''} ${F(o.sl)} · ${money(o.slm)}`)}
+      if(o.tp>0)line(o.tp,'#26a69a',[],`TP ${F(o.tp)}${risk?` (RR ${(Math.abs(o.tp-o.o)/risk).toFixed(2)})`:''} · ${money(o.tpm)}`);
+      if(o.pos&&o.be>0)line(o.be,'#f5c518',[6,4],'BE trigger → SL ไปจุดเข้า')}
+    ctx.restore()}
+}
+function renderPort(){const box=$('port');if(!box||$('portPane').hidden)return;
+  if(!user){box.innerHTML='<div class="port"><p class="pst">เข้าสู่ระบบ (ปุ่ม ซิงก์) ก่อน แล้วติดตั้ง EA TradeBridge บน MT5</p></div>';return}
+  if(!TRADE||!TRADE.acct){box.innerHTML='<div class="port"><p class="pst">ยังไม่มีข้อมูลจาก TradeBridge<br>ติดตั้ง EA แล้วใส่ UID จากปุ่ม ซิงก์</p></div>';return}
+  const a=TRADE.acct,age=Math.round(Date.now()/1000-(TRADE.t||0)),on=tradeOn();
+  const pl=(TRADE.pos||[]).reduce((s,p)=>s+(+p.pl||0),0),cls=v=>v>=0?'up':'dn';
+  let h=`<div class="port"><p class="pst"><span class="dot${on?' on':''}"></span>${on?'ออนไลน์':'ไม่พบสัญญาณจาก EA'} · ${a.demo?'บัญชีเดโม':'บัญชีจริง'} · ${esc(a.srv||'')}${on?'':` (${age<120?age+' วินาที':Math.round(age/60)+' นาที'}ที่แล้ว)`}</p>
+    <div class="acc"><span>Balance</span><b>${money(a.bal)}</b><span>Equity</span><b>${money(a.eq)}</b><span>P/L เปิดอยู่</span><b class="${cls(pl)}">${money(pl)}</b><span>Free margin</span><b>${money(a.free)}</b></div>
+    <table><thead><tr><th>สัญลักษณ์</th><th>ฝั่ง</th><th class="r">Lot</th><th class="r">P/L</th></tr></thead><tbody>`;
+  for(const p of TRADE.pos||[])h+=`<tr class="cl" data-s="${esc(p.s)}"><td>${esc(p.s)}</td><td class="${p.b?'up':'dn'}">${p.b?'BUY':'SELL'}</td><td class="r">${p.v}</td><td class="r ${cls(p.pl)}">${money(p.pl)}</td></tr>`;
+  for(const o of TRADE.ord||[])h+=`<tr class="cl" data-s="${esc(o.s)}"><td>${esc(o.s)}</td><td>${esc(o.ty)}</td><td class="r">${o.v}</td><td class="r">@ ${o.o}</td></tr>`;
+  if(!(TRADE.pos||[]).length&&!(TRADE.ord||[]).length)h+='<tr><td colspan="4" class="pst">ไม่มีออเดอร์เปิดอยู่</td></tr>';
+  box.innerHTML=h+'</tbody></table><p class="pst">อ่านอย่างเดียว · สั่งเทรดผ่าน MT5 / TM5 ตามเดิม</p></div>';
+  box.querySelectorAll('tr.cl').forEach(r=>r.onclick=()=>{const n=r.dataset.s,id=MT5.find(x=>raw(x)===n);if(id)setSym(id)})}
+
 /* ---------- เครื่องมือวาด: Fibo Retracement, Long / Short Position (Risk : Reward) ---------- */
 const FIB_LV=[[0,'#787b86'],[0.236,'#f23645'],[0.382,'#ff9800'],[0.5,'#4caf50'],[0.618,'#089981'],[0.786,'#00bcd4'],[1,'#787b86']];
 const DRAW_TOOLS=['fib','long','short'];
@@ -722,13 +768,14 @@ function resetView(cell){
   ch.timeScale().scrollToRealTime();
 }
 function openCtx(cell,o,x,y){
-  const m=$('ctxMenu'),it=[['reset','รีเซ็ตมุมมองกราฟ'],['ohlc',cfg.hideOHLC?'แสดงค่า O H L C':'ซ่อนค่า O H L C'],['dash','ตารางอินดิเคเตอร์: '+({S:'เล็ก',M:'ปกติ',off:'ซ่อน'}[cfg.dashSize||'S'])+' → '+({S:'ปกติ',M:'ซ่อน',off:'เล็ก'}[cfg.dashSize||'S'])],['log',(cfg.charts[cell.i].log?'✓ ':'')+'สเกล Log (ลอการิทึม)']];
+  const m=$('ctxMenu'),it=[['reset','รีเซ็ตมุมมองกราฟ'],['ohlc',cfg.hideOHLC?'แสดงค่า O H L C':'ซ่อนค่า O H L C'],['dash','ตารางอินดิเคเตอร์: '+({S:'เล็ก',M:'ปกติ',off:'ซ่อน'}[cfg.dashSize||'S'])+' → '+({S:'ปกติ',M:'ซ่อน',off:'เล็ก'}[cfg.dashSize||'S'])],['log',(cfg.charts[cell.i].log?'✓ ':'')+'สเกล Log (ลอการิทึม)'],['trd',(cfg.hideTrades?'แสดง':'ซ่อน')+'ออเดอร์ MT5 บนกราฟ']];
   if(o)it.push(['del','ลบรูปวาดนี้']);
   if(cell.draws.list().length)it.push(['delAll',`ลบรูปวาดทั้งหมดของ ${nm(cell.s)}`]);
   m.innerHTML=it.map(([k,t])=>`<button data-k="${k}">${esc(t)}</button>`).join('');
   m.querySelectorAll('button').forEach(b=>b.onclick=()=>{m.hidden=true;const k=b.dataset.k;
     if(k==='ohlc'){cfg.hideOHLC=!cfg.hideOHLC;save();applyOHLC()}
     else if(k==='dash'){cfg.dashSize={S:'M',M:'off',off:'S'}[cfg.dashSize||'S'];save();applyOHLC()}
+    else if(k==='trd'){cfg.hideTrades=!cfg.hideTrades;save();cells.forEach(c=>c.trades.req?.())}
     else if(k==='log'){cfg.charts[cell.i].log=!cfg.charts[cell.i].log;save();cell.applyLog()}
     else if(k==='reset')resetView(cell);else if(k==='del')cell.draws.remove(o.id);else if(k==='delAll'){setSel(null);cell.draws.store([])}});
   closePops();m.hidden=false;m.style.left=Math.min(x,innerWidth-m.offsetWidth-8)+'px';m.style.top=Math.min(y,innerHeight-m.offsetHeight-8)+'px';
@@ -762,6 +809,7 @@ class Cell{
     this.shapes=new Shapes(this);this.c.attachPrimitive(this.shapes);
     this.draws=new Drawings(this);this.c.attachPrimitive(this.draws);this.draws.bind();
     this.waves=new WaveLayer(this);this.c.attachPrimitive(this.waves);
+    this.trades=new TradeLayer(this);this.c.attachPrimitive(this.trades);
     this.inds=c.inds.map(s=>new Ind(this,s));
     ch.subscribeCrosshairMove(p=>{this.hover=!!(p&&p.time);this.legend(p);
       if(syncing||!cfg.sync.cross||driver!==this)return;syncing=true;
@@ -1055,8 +1103,8 @@ $('tHl').onclick=()=>setTool(tool==='hl'?'cur':'hl');
 $('tDel').onclick=()=>{const s=cells[act].s;delete cfg.hlines[s];cfg.draws&&delete cfg.draws[s];setSel(null);save();cells.forEach(c=>{if(c.s===s){c.lines();c.draws.req?.()}})};
 
 /* ---------- แผงด้านขวา ---------- */
-const tab=w=>{$('tabW').classList.toggle('on',w);$('tabA').classList.toggle('on',!w);$('watchPane').hidden=!w;$('alertPane').hidden=w};
-$('tabW').onclick=()=>tab(true);$('tabA').onclick=()=>tab(false);
+const tab=k=>{[['W','watchPane'],['A','alertPane'],['P','portPane']].forEach(([t,p])=>{$('tab'+t).classList.toggle('on',t===k);$(p).hidden=t!==k});if(k==='P')renderPort()};
+$('tabW').onclick=()=>tab('W');$('tabA').onclick=()=>tab('A');$('tabP').onclick=()=>tab('P');
 $('alBtn').onclick=()=>{tab(false);$('as').value=cells[act].s;ph();$('ap').focus()};
 const ph=()=>{const t=tick[$('as').value];$('ap').placeholder=t?'ราคา (ตอนนี้ '+fmt(t.p)+')':'ราคา'};
 $('as').onchange=ph;setInterval(ph,3000);
@@ -1127,6 +1175,9 @@ function startSync(){
     if(!r||!r.lays){push();return}
     if(r.t>localT)applyRemote(r);else if(r.t<localT)push()});
 }
+function tradeHub(){db.ref('users/'+user.uid+'/trade').on('value',s=>{TRADE=s.val();renderPort();cells.forEach(c=>c.trades?.req?.())})}
+setInterval(()=>{renderPort();cells.forEach(c=>c.trades?.req?.())},15000);
+if(location.protocol==='file:')window.__dbg={trade:v=>{TRADE=v;renderPort();cells.forEach(c=>c.trades?.req?.())},login:()=>{user={uid:'test'}}};   // ใช้ทดสอบในเครื่องเท่านั้น
 function mt5Hub(){
   db.ref('mt5/list').on('value',s=>{MT5=(s.val()||[]).map(x=>'mt5:'+x);lists();cells.forEach(c=>isMT(c.s)&&!c.d.length&&c.load())});
   db.ref('mt5/hb').on('value',s=>{mt5Hb=+s.val()||0;cloudUI()});
@@ -1144,10 +1195,11 @@ function cloudUI(){
   p.innerHTML=user?
     `<p class="note"><span class="dot on"></span>เข้าสู่ระบบเป็น <b id="cloudWho"></b><br>เลย์เอาต์ เส้น และแจ้งเตือน ซิงก์ทุกเครื่องที่เข้าสู่ระบบบัญชีเดียวกัน</p>
      <p class="note"><span class="dot${on?' on':''}"></span>MT5: ${on?'ออนไลน์':'ไม่พบสัญญาณจาก EA'}${age>=0?` (อัปเดต ${age<120?age+' วินาที':Math.round(age/60)+' นาที'}ที่แล้ว)`:''}</p>
+     <p class="note">UID สำหรับใส่ใน EA TradeBridge:<code class="uidb" id="uidTxt"></code><button id="uidCp">คัดลอก UID</button></p>
      <div class="row"><button id="outBtn">ออกจากระบบ</button></div>`:
     `<p class="note">เข้าสู่ระบบด้วย Google เพื่อซิงก์เลย์เอาต์ เส้น และแจ้งเตือนข้ามคอมกับมือถือ และเปิดกราฟ US30, USTEC จาก MT5</p>
      <div class="row"><button id="inBtn" class="go">เข้าสู่ระบบด้วย Google</button></div><p class="note" id="inErr"></p>`;
-  if(user){$('cloudWho').textContent=user.email||user.displayName||'';$('outBtn').onclick=()=>firebase.auth().signOut()}
+  if(user){$('cloudWho').textContent=user.email||user.displayName||'';$('uidTxt').textContent=user.uid;$('uidCp').onclick=()=>{navigator.clipboard?.writeText(user.uid).then(()=>{$('uidCp').textContent='คัดลอกแล้ว ✓'}).catch(()=>{})};$('outBtn').onclick=()=>firebase.auth().signOut()}
   else $('inBtn').onclick=async()=>{const pr=new firebase.auth.GoogleAuthProvider();
     try{await firebase.auth().signInWithPopup(pr)}catch(e){
       if(/popup|cancel/i.test(e.code||'')&&!/closed-by-user/.test(e.code||''))firebase.auth().signInWithRedirect(pr);
@@ -1159,7 +1211,7 @@ if(FB){
     firebase.auth().onAuthStateChanged(u=>{
       if(stRef){stRef.off();stRef=null}
       user=u;cloudUI();
-      if(u){startSync();mt5Hub()}else{MT5=[];lists()}
+      if(u){startSync();mt5Hub();tradeHub()}else{MT5=[];TRADE=null;lists();renderPort()}
     });
   }catch(e){}
 }
