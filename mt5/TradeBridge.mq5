@@ -7,7 +7,7 @@
 //| คำสั่งอยู่ที่ users/<UID>/cmd ซึ่งเขียนได้เฉพาะบัญชี Google ของคุณ       |
 //+------------------------------------------------------------------+
 #property copyright "My Charts"
-#property version   "2.02"
+#property version   "2.03"
 #property strict
 
 #include <Trade\Trade.mqh>
@@ -228,7 +228,9 @@ string Build()
            ",\"tv\":" + D(tv, 6) + ",\"vmin\":" + D(SymbolInfoDouble(sym, SYMBOL_VOLUME_MIN), 2) +
            ",\"vstep\":" + D(SymbolInfoDouble(sym, SYMBOL_VOLUME_STEP), 2) +
            ",\"dig\":" + IntegerToString(SymbolInfoInteger(sym, SYMBOL_DIGITS)) +
-           ",\"stp\":" + D(SymbolInfoInteger(sym, SYMBOL_TRADE_STOPS_LEVEL) * SymbolInfoDouble(sym, SYMBOL_POINT), 8) + "}";
+           ",\"stp\":" + D(SymbolInfoInteger(sym, SYMBOL_TRADE_STOPS_LEVEL) * SymbolInfoDouble(sym, SYMBOL_POINT), 8) +
+           ",\"bid\":" + D(SymbolInfoDouble(sym, SYMBOL_BID), (int)SymbolInfoInteger(sym, SYMBOL_DIGITS)) +
+           ",\"ask\":" + D(SymbolInfoDouble(sym, SYMBOL_ASK), (int)SymbolInfoInteger(sym, SYMBOL_DIGITS)) + "}";
    }
    s += "},\"pos\":[";
 

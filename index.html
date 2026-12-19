@@ -608,7 +608,9 @@ class TradeLayer{
     for(const o of items){
       const side=o.b?'BUY':'SELL';
       const lab=o.pos?line(o.o,'#b2b5be',[],`${side} ${o.v} · P/L ${money(o.pl)}${canTrade()?'  ⋯':''}`,true):line(o.o,'#b2b5be',[4,3],`${o.ty} ${o.v} @ ${F(o.o)}${canTrade()?'  ⋯':''}`,true);
-      if(lab)this.hits.push({kind:'menu',o,r:lab});
+      if(lab){this.hits.push({kind:'menu',o,r:lab});
+        if(canTrade()){const bx=lab[0]-22,by=lab[1];ctx.fillStyle='#ef5350';ctx.fillRect(bx,by,18,14);ctx.fillStyle='#fff';ctx.textAlign='center';ctx.fillText('✕',bx+9,by+2);ctx.textAlign='right';
+          this.hits.push({kind:'x',o,r:[bx,by,bx+18,by+14]})}}
       for(const [kd,p] of [['sl',o.sl],['tp',o.tp],...(o.pos?[]:[['e',o.o]])])if(p>0){const y=D.y(p);if(y!=null)this.hits.push({kind:kd,o,y})}
       const risk=o.sl>0?Math.abs(o.o-o.sl):0;
       if(o.sl>0){const be=o.b?o.sl>=o.o:o.sl<=o.o;line(o.sl,'#ef5350',[],`SL${be?' (BE)':''} ${F(o.sl)} · ${money(o.slm)}`)}
@@ -617,8 +619,8 @@ class TradeLayer{
     if(drag&&drag.y!=null){const p=D.pAt(drag.y);line(p,'#2962ff',[2,2],`ย้าย ${drag.kind==='e'?'ราคารอเข้า':drag.kind.toUpperCase()} → ${F(p)} (ปล่อยเพื่อยืนยัน)`)}
     ctx.restore()}
   hitAt(px,py,touch){if(!canTrade()||cfg.hideTrades)return null;const rad=touch?16:6;
-    for(const h of this.hits||[])if(h.kind==='menu'){const [x0,y0,x1,y1]=h.r;if(px>=x0-4&&px<=x1+4&&py>=y0-(touch?8:2)&&py<=y1+(touch?8:2))return h}
-    let best=null;for(const h of this.hits||[])if(h.kind!=='menu'){const d=Math.abs(py-h.y);if(d<rad&&(!best||d<best.d))best={...h,d}}
+    for(const h of (this.hits||[]).filter(h=>h.kind==='x').concat((this.hits||[]).filter(h=>h.kind==='menu'))){const [x0,y0,x1,y1]=h.r;if(px>=x0-4&&px<=x1+4&&py>=y0-(touch?8:2)&&py<=y1+(touch?8:2))return h}
+    let best=null;for(const h of this.hits||[])if(h.kind!=='menu'&&h.kind!=='x'){const d=Math.abs(py-h.y);if(d<rad&&(!best||d<best.d))best={...h,d}}
     return best}
   bind(){const box=this.cell.box,ch=this.cell.chart,D=()=>this.cell.draws,lock=on=>ch.applyOptions({handleScroll:!on,handleScale:!on});
     const pt=e=>{const r=box.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top]};
@@ -627,6 +629,8 @@ class TradeLayer{
     box.addEventListener('pointerdown',e=>{if(e.button!==0||DRAW_TOOLS.includes(tool))return;const [px,py]=pt(e),h=this.hitAt(px,py,e.pointerType==='touch');if(!h)return;
       e.stopImmediatePropagation();e.preventDefault();
       if(h.kind==='menu'){orderMenu(h.o,e.clientX,e.clientY);return}
+      if(h.kind==='x'){const o=h.o;if(o.ty){confirm(`ลบ ${o.ty} ${o.s} ${o.v} lot @ ${o.o} ?`)&&sendCmd({a:'del',k:String(o.k)},`ลบ pending ${o.s}`)}
+        else confirm(`ปิดออเดอร์ ${o.b?'BUY':'SELL'} ${o.s} ${o.v} lot ทั้งหมด?\nP/L ตอนนี้ ${money(o.pl)}`)&&sendCmd({a:'close',k:String(o.k)},`ปิด ${o.s}`);return}
       this.dragging={kind:h.kind,o:h.o,y:py,y0:py};lock(true);this.req?.();
       const mv=ev=>{this.dragging.y=pt(ev)[1];this.req?.()};
       const up=ev=>{removeEventListener('pointermove',mv);removeEventListener('pointerup',up);removeEventListener('pointercancel',up);lock(false);
@@ -682,8 +686,13 @@ function orderMenu(o,x,y){const m=$('ctxMenu'),side=o.b?'BUY':'SELL',it=[];
 
 // แถบส่งคำสั่ง: แสดงเมื่อเลือกเครื่องมือ Long / Short บนกราฟที่เทรดได้
 cfg.tb=Object.assign({m:'mkt',rm:'amt',rk:100,n:1,sp:0},cfg.tb||{});
+const livePx=(c,buy)=>{const sp=TRADE?.syms?.[tkey(c.s)];if(sp&&sp.bid>0&&tradeOn())return buy?+sp.ask:+sp.bid;return c.d.at(-1)?.close};
+// โหมดราคาตลาดแบบ TM5: เส้นเข้าลอยตามราคาจริง SL อยู่กับที่ TP คงอัตรา RR เดิม
+function tbFollow(c,o){if(cfg.tb.m!=="mkt"||c.draws.dragging)return;const buy=o.type==='long',px=livePx(c,buy);if(!px)return;
+  const d0=Math.abs(o.e-o.sl);if(!d0)return;const rr=Math.abs(o.tp-o.e)/d0;if(Math.abs(px-o.e)<1e-9)return;
+  o.e=px;const d=Math.abs(px-o.sl);if((buy&&o.sl<px)||(!buy&&o.sl>px))o.tp=buy?px+d*rr:px-d*rr;c.draws.refreshAll()}
 function tbCalc(c,o){const name=tkey(c.s),sp=TRADE?.syms?.[name];if(!sp)return null;const buy=o.type==='long',tb=cfg.tb;
-  const px=tb.m==='mkt'?c.d.at(-1)?.close:o.e;if(!px)return null;
+  const px=tb.m==='mkt'?livePx(c,buy):o.e;if(!px)return null;
   const rr=Math.abs(o.tp-o.e)/Math.abs(o.e-o.sl),ok=buy?o.sl<px:o.sl>px,risk=tb.rm==='pct'?(TRADE.acct.rb||TRADE.acct.bal)*tb.rk/100:+tb.rk;
   const lpl=(e)=>Math.abs(e-o.sl)/sp.ts*sp.tv,norm=v=>Math.max(sp.vmin,Math.floor(v/sp.vstep+1e-7)*sp.vstep);
   let lot=0,avg=px,parts=[];
@@ -699,7 +708,7 @@ function updTbar(){for(const c of cells){const bar=c.tbar;if(!bar)continue;
   if(!show){bar.hidden=true;bar.dataset.k='';continue}
   const key=o.id;if(bar.dataset.k!==key){bar.dataset.k=key;const tb=cfg.tb;
     bar.innerHTML=`<b class="${o.type==='long'?'up':'dn'}">${o.type==='long'?'BUY':'SELL'} ${esc(tkey(c.s))}</b>
-      <select data-k="m" aria-label="วิธีเข้า"><option value="mkt">ราคาตลาด</option><option value="pend">รอราคา (เส้นเข้า)</option></select>
+      <select data-k="m" aria-label="วิธีเข้า"><option value="mkt">ราคาตลาด (เส้นเข้าตามราคา)</option><option value="pend">รอราคา (เส้นเข้าที่วาง)</option></select>
       <span>เสี่ยง</span><select data-k="rm" aria-label="หน่วยความเสี่ยง"><option value="amt">$</option><option value="pct">%</option></select><input data-k="rk" type="number" step="any" min="0" aria-label="ความเสี่ยง">
       <span>TP</span><select data-k="n" aria-label="จำนวน TP"><option>1</option><option>2</option><option>3</option></select>
       <span>แยกไม้</span><select data-k="sp" aria-label="แยกไม้เข้า"><option value="0">1x</option><option value="2">2x</option><option value="3">3x</option></select>
@@ -708,7 +717,7 @@ function updTbar(){for(const c of cells){const bar=c.tbar;if(!bar)continue;
     bar.querySelector('.go').onclick=()=>tbSend(c);
     ['pointerdown','touchstart'].forEach(ev=>bar.addEventListener(ev,e=>e.stopPropagation(),{passive:true}))}
   bar.hidden=false;tbInfo(c,bar)}}
-function tbInfo(c,bar){const o=c.draws.list().find(x=>x.id===bar.dataset.k);if(!o)return;const r=tbCalc(c,o),ti=bar.querySelector('.ti');if(!r){ti.textContent='–';return}
+function tbInfo(c,bar){const o=c.draws.list().find(x=>x.id===bar.dataset.k);if(!o)return;tbFollow(c,o);const r=tbCalc(c,o),ti=bar.querySelector('.ti');if(!r){ti.textContent='–';return}
   ti.innerHTML=!r.ok?`<span class="warn">SL อยู่ผิดฝั่งของราคา${cfg.tb.m==='mkt'?'ตลาดตอนนี้ (เลือก "รอราคา" หรือย้าย SL)':'เข้า'}</span>`:
     `Lot <b>${r.parts.length>1?r.parts.map(v=>v.toFixed(2)).join('+'):r.lot.toFixed(2)}</b> · เสี่ยง <b>${money(r.real??r.risk)}</b> · RR <b>${r.rr.toFixed(2)}</b>${cfg.tb.sp>=2?' · TP จากราคาเฉลี่ย':''}${r.lot>(TRADE.acct.maxLot||1e9)?' <span class="warn">เกิน MaxLot</span>':''}`}
 function tbSend(c){const o=c.draws.list().find(x=>x.id===c.tbar.dataset.k);if(!o)return;const r=tbCalc(c,o),tb=cfg.tb;if(!r)return;
@@ -717,8 +726,9 @@ function tbSend(c){const o=c.draws.list().find(x=>x.id===c.tbar.dataset.k);if(!o
   const tpTxt=tb.sp>=2?'จากราคาเฉลี่ย RR '+r.rr.toFixed(2):Array.from({length:tb.n},(_,i)=>`TP${i+1} RR ${(r.rr*(i+1)/tb.n).toFixed(2)}`).join(', ');
   const q=`ยืนยันส่งคำสั่ง — ${a.demo?'บัญชีเดโม':'⚠ บัญชีจริง'} (${a.srv})\n\n${r.buy?'BUY':'SELL'} ${r.name}  Lot ≈ ${r.parts.length>1?r.parts.map(v=>v.toFixed(2)).join('+'):r.lot.toFixed(2)}${tb.sp>=2?` (แยก ${tb.sp} ไม้)`:''}\nเข้า: ${tb.m==='mkt'?'ราคาตลาด (≈'+F(r.px)+')':F(o.e)}\nSL: ${F(o.sl)}\nTP: ${tpTxt}\nเสี่ยง ≈ ${money(r.real??r.risk)}\n\nEA จะคำนวณ lot ซ้ำจากราคาจริงตอนส่ง`;
   if(!confirm(q))return;
+  c.draws.store(c.draws.list());
   const dg=r.sp.dig??5;sendCmd({a:'open',s:r.name,b:r.buy?1:0,m:tb.m,e:+(+o.e).toFixed(dg),sl:+(+o.sl).toFixed(dg),rr:+r.rr.toFixed(4),n:tb.n,sp:tb.sp,rk:+tb.rk,rm:tb.rm,lot:r.lot,ref:o.id},`${r.buy?'BUY':'SELL'} ${r.name}`)}
-setInterval(()=>{for(const c of cells)if(c.tbar&&!c.tbar.hidden)tbInfo(c,c.tbar)},1000);
+setInterval(()=>{for(const c of cells)if(c.tbar&&!c.tbar.hidden)tbInfo(c,c.tbar)},500);
 
 /* ---------- เครื่องมือวาด: Fibo Retracement, Long / Short Position (Risk : Reward) ---------- */
 const FIB_LV=[[0,'#787b86'],[0.236,'#f23645'],[0.382,'#ff9800'],[0.5,'#4caf50'],[0.618,'#089981'],[0.786,'#00bcd4'],[1,'#787b86']];
