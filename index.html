@@ -490,6 +490,11 @@ class Ind{
 const FIB_LV=[[0,'#787b86'],[0.236,'#f23645'],[0.382,'#ff9800'],[0.5,'#4caf50'],[0.618,'#089981'],[0.786,'#00bcd4'],[1,'#787b86']];
 const DRAW_TOOLS=['fib','long','short'];
 let drawSel=null;
+// เลือกรูปวาดอยู่ หรือกำลังใช้เครื่องมือวาด: ล็อกการเลื่อนหน้าเว็บบนกราฟนั้น (มือถือ)
+function updTouch(){cells.forEach(c=>{c.box.style.touchAction=(drawSel&&drawSel.cell===c)||DRAW_TOOLS.includes(tool)?'none':''})}
+function setSel(v){drawSel=v;updTouch()}
+// กันหน้าเว็บเลื่อนทั้งหน้า ระหว่างลากรูปวาด (Chrome Android)
+document.addEventListener('touchmove',e=>{if(cells.some(c=>c.draws?.dragging||c.draws?.tmp))e.preventDefault()},{passive:false});
 const TOUCH=matchMedia('(hover:none)').matches;   // {cell, id}
 const newId=()=>Math.random().toString(36).slice(2,9);
 class Drawings{
@@ -575,18 +580,18 @@ class Drawings{
         e.stopPropagation();e.preventDefault();const t=this.tAt(px),p=this.pAt(py);if(t==null||p==null)return;
         if(tool==='fib'){
           if(!this.tmp){this.tmp={id:newId(),type:'fib',a:{t,p},b:{t,p}};lock(true);this.req()}
-          else{this.tmp.b={t,p};const o=this.tmp;this.tmp=null;lock(false);this.store([...this.list(),o]);drawSel={cell:this.cell,id:o.id};setTool('cur')}
+          else{this.tmp.b={t,p};const o=this.tmp;this.tmp=null;lock(false);this.store([...this.list(),o]);setSel({cell:this.cell,id:o.id});setTool('cur')}
         }else{
           const vr=this.chart.timeScale().getVisibleLogicalRange(),sec=IND.TFS[this.cell.tf],bars=vr?Math.max(8,Math.round((vr.to-vr.from)/8)):20;
           const yr=Math.abs(this.pAt(0)-this.pAt(box.clientHeight*.12))||p*.005,risk=yr,sgn=tool==='long'?1:-1;
           const o={id:newId(),type:tool,t1:t,t2:t+bars*sec,e:p,sl:p-sgn*risk,tp:p+sgn*risk*2};
-          this.store([...this.list(),o]);drawSel={cell:this.cell,id:o.id};setTool('cur');
+          this.store([...this.list(),o]);setSel({cell:this.cell,id:o.id});setTool('cur');
         }
         return;
       }
       const h=this.hit(px,py,e.pointerType==='touch'?24:10);
-      if(!h){if(drawSel){drawSel=null;cells.forEach(c=>c.draws.req?.())}return}
-      e.stopPropagation();e.preventDefault();drawSel={cell:this.cell,id:h.o.id};lock(true);this.dragging=true;
+      if(!h){if(drawSel){setSel(null);cells.forEach(c=>c.draws.req?.())}return}
+      e.stopPropagation();e.preventDefault();setSel({cell:this.cell,id:h.o.id});lock(true);this.dragging=true;
       const L=this.list(),o=L.find(x=>x.id===h.o.id),t0=this.tAt(px),p0=this.pAt(py),orig=JSON.parse(JSON.stringify(o));
       const mv=ev=>{const [qx,qy]=this.pt(ev),t=this.tAt(qx),p=this.pAt(qy);if(t==null||p==null)return;const dt=t-t0,dp=p-p0;
         if(o.type==='fib'){
@@ -615,10 +620,10 @@ class Drawings{
       box.style.cursor=h?(h.h==='body'?'move':'pointer'):'';
     });
     box.addEventListener('contextmenu',e=>{e.preventDefault();const [px,py]=this.pt(e),h=this.inMain(py)?this.hit(px,py):null;
-      if(h){drawSel={cell:this.cell,id:h.o.id};this.refreshAll()}openCtx(this.cell,h?.o,e.clientX,e.clientY)});
+      if(h){setSel({cell:this.cell,id:h.o.id});this.refreshAll()}openCtx(this.cell,h?.o,e.clientX,e.clientY)});
   }
   cancel(){if(this.tmp){this.tmp=null;this.chart.applyOptions({handleScroll:true,handleScale:true});this.req?.()}}
-  remove(id){this.store(this.list().filter(o=>o.id!==id));if(drawSel?.id===id)drawSel=null}
+  remove(id){this.store(this.list().filter(o=>o.id!==id));if(drawSel?.id===id)setSel(null)}
 }
 function applyOHLC(){document.body.classList.toggle('nohlc',!!cfg.hideOHLC)}
 function resetView(cell){
@@ -633,7 +638,7 @@ function openCtx(cell,o,x,y){
   m.innerHTML=it.map(([k,t])=>`<button data-k="${k}">${esc(t)}</button>`).join('');
   m.querySelectorAll('button').forEach(b=>b.onclick=()=>{m.hidden=true;const k=b.dataset.k;
     if(k==='ohlc'){cfg.hideOHLC=!cfg.hideOHLC;save();applyOHLC()}
-    else if(k==='reset')resetView(cell);else if(k==='del')cell.draws.remove(o.id);else if(k==='delAll'){drawSel=null;cell.draws.store([])}});
+    else if(k==='reset')resetView(cell);else if(k==='del')cell.draws.remove(o.id);else if(k==='delAll'){setSel(null);cell.draws.store([])}});
   closePops();m.hidden=false;m.style.left=Math.min(x,innerWidth-m.offsetWidth-8)+'px';m.style.top=Math.min(y,innerHeight-m.offsetHeight-8)+'px';
 }
 addEventListener('keydown',e=>{
@@ -894,7 +899,7 @@ function setAct(i){act=i;cells.forEach((c,k)=>c.el.classList.toggle('act',k===i)
   $('crossCb').checked=!!cfg.cross[i];paintWL()}
 function setSym(s){(cfg.sync.sym?cells:[cells[act]]).forEach(c=>{if(c.s===s&&c!==cells[act])return;c.s=s;cfg.charts[c.i].s=s;c.load()});save();setAct(act);closePops()}
 function setTF(tf){(cfg.sync.tf?cells:[cells[act]]).forEach(c=>{if(c.tf===tf&&c!==cells[act])return;c.tf=tf;cfg.charts[c.i].tf=tf;c.load()});save();setAct(act)}
-function setTool(t){tool=t;cells.forEach(c=>{c.draws?.cancel();c.box.classList.toggle('draw',t!=='cur')});
+function setTool(t){tool=t;setTimeout(updTouch);cells.forEach(c=>{c.draws?.cancel();c.box.classList.toggle('draw',t!=='cur')});
   [['tCur','cur'],['tHl','hl'],['tFib','fib'],['tLong','long'],['tShort','short']].forEach(([id,k])=>$(id).classList.toggle('on',t===k))}
 $('tFib').onclick=()=>setTool(tool==='fib'?'cur':'fib');$('tLong').onclick=()=>setTool(tool==='long'?'cur':'long');$('tShort').onclick=()=>setTool(tool==='short'?'cur':'short');
 
@@ -926,7 +931,7 @@ $('crossCb').onchange=()=>{cfg.cross[act]=$('crossCb').checked;save()};
 /* ---------- เครื่องมือวาด ---------- */
 $('tCur').onclick=()=>setTool('cur');
 $('tHl').onclick=()=>setTool(tool==='hl'?'cur':'hl');
-$('tDel').onclick=()=>{const s=cells[act].s;delete cfg.hlines[s];cfg.draws&&delete cfg.draws[s];drawSel=null;save();cells.forEach(c=>{if(c.s===s){c.lines();c.draws.req?.()}})};
+$('tDel').onclick=()=>{const s=cells[act].s;delete cfg.hlines[s];cfg.draws&&delete cfg.draws[s];setSel(null);save();cells.forEach(c=>{if(c.s===s){c.lines();c.draws.req?.()}})};
 
 /* ---------- แผงด้านขวา ---------- */
 const tab=w=>{$('tabW').classList.toggle('on',w);$('tabA').classList.toggle('on',!w);$('watchPane').hidden=!w;$('alertPane').hidden=w};
