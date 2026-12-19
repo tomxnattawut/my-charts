@@ -7,7 +7,7 @@
 //| คำสั่งอยู่ที่ users/<UID>/cmd ซึ่งเขียนได้เฉพาะบัญชี Google ของคุณ       |
 //+------------------------------------------------------------------+
 #property copyright "My Charts"
-#property version   "2.03"
+#property version   "2.04"
 #property strict
 
 #include <Trade\Trade.mqh>
@@ -435,6 +435,7 @@ bool Exec(Cmd &c, string &msg)
    if(a == "mod")      return DoMod(c, msg);
    if(a == "del")      return DoDel((ulong)StringToInteger(G(c, "k")), msg);
    if(a == "closeall") return DoCloseAll(G(c, "s"), G(c, "f", "all"), msg);
+   if(a == "partialall" || a == "beall" || a == "delall") return DoAll(a, G(c, "s"), GD(c, "pct", 50), msg);
    msg = "ไม่รู้จักคำสั่ง " + a;
    return false;
 }
@@ -715,6 +716,36 @@ bool DoCloseAll(string name, string f, string &msg)
    for(int i = 0; i < ArraySize(tks); i++) if(trade.PositionClose(tks[i], Slippage)) ok++;
    msg = "ปิด " + IntegerToString(ok) + "/" + IntegerToString(ArraySize(tks)) + " ออเดอร์" + (name != "" ? " ของ " + name : "");
    return ok == ArraySize(tks);
+}
+
+// ปุ่ม Close 50% / 80%, Break Even, Del Pending ของทั้งสัญลักษณ์ (แบบหน้าต่าง Manage ของ TM5)
+bool DoAll(string a, string name, double pct, string &msg)
+{
+   string only = SymOf(name);
+   if(only == "") { msg = "สัญลักษณ์ " + name + " ไม่อยู่ในรายการที่อนุญาต"; return false; }
+   ulong tks[];
+   if(a == "delall")
+   {
+      for(int i = OrdersTotal() - 1; i >= 0; i--)
+      { ulong t = OrderGetTicket(i); if(t == 0 || !Same(OrderGetString(ORDER_SYMBOL), only)) continue; int n = ArraySize(tks); ArrayResize(tks, n + 1); tks[n] = t; }
+      int ok = 0;
+      for(int i = 0; i < ArraySize(tks); i++) if(trade.OrderDelete(tks[i])) ok++;
+      msg = "ลบ pending " + IntegerToString(ok) + "/" + IntegerToString(ArraySize(tks)) + " ของ " + name;
+      return ok == ArraySize(tks);
+   }
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+   { ulong t = PositionGetTicket(i); if(t == 0 || !Same(PositionGetString(POSITION_SYMBOL), only)) continue; int n = ArraySize(tks); ArrayResize(tks, n + 1); tks[n] = t; }
+   if(ArraySize(tks) == 0) { msg = "ไม่มีออเดอร์ " + name; return false; }
+   int ok = 0;
+   string m1 = "";
+   for(int i = 0; i < ArraySize(tks); i++)
+   {
+      bool r = (a == "beall") ? DoBE(tks[i], m1) : DoClose(tks[i], pct, m1);
+      if(r) ok++;
+   }
+   msg = (a == "beall" ? "Break Even " : "ปิด " + D(pct, 0) + "% ") + IntegerToString(ok) + "/" + IntegerToString(ArraySize(tks)) + " ออเดอร์ของ " + name +
+         (ok < ArraySize(tks) ? " (" + m1 + ")" : "");
+   return ok > 0;
 }
 
 //+------------------------------------------------------------------+

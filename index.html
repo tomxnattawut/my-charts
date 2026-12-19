@@ -205,11 +205,19 @@ form input,form .go{grid-column:1/-1}
 #ctxMenu button{display:block;width:100%;text-align:left;padding:8px 12px}
 .pop hr{border:0;border-top:1px solid var(--ln);margin:8px 0}
 #toasts{position:fixed;right:12px;bottom:12px;display:grid;gap:8px;z-index:9;max-width:min(360px,calc(100vw - 24px))}
-.tbar{position:absolute;left:8px;right:72px;bottom:30px;z-index:6;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 8px;
-  background:rgba(19,23,34,.92);border:1px solid var(--ln);border-radius:6px;font-size:12px}
-.tbar[hidden]{display:none}.tbar select,.tbar input{background:#1e222d;color:var(--tx);border:1px solid var(--ln);border-radius:4px;padding:3px 4px;font-size:12px}
-.tbar input{width:62px}.tbar .ti{color:var(--mute);flex:1;min-width:150px}.tbar .ti b{color:var(--tx)}.tbar .go{padding:5px 12px}
-.tbar .warn{color:#f5c518}.port .acts{white-space:nowrap}.port .acts button{padding:2px 6px;margin-left:2px;font-size:11px}
+.tbar{position:absolute;left:6px;bottom:28px;z-index:6;display:flex;flex-wrap:wrap;gap:3px;align-items:center;padding:3px;max-width:calc(100% - 80px);
+  background:rgba(25,25,25,.92);border:1px solid #373737;font:11px Arial,sans-serif}
+.tbar[hidden]{display:none}.tbar button{background:#3c3c3c;color:#fff;border:0;border-radius:0;padding:3px 7px;font:bold 11px Arial,sans-serif;min-height:20px}
+.tbar button.on{background:#1e90ff}.tbar button.buy{background:#2e8b57}.tbar button.sell{background:#b22222}.tbar button.pend{background:#ff8c00}.tbar button.exec{background:#006400}
+.tbar select,.tbar input,.tbar output{background:#2d2d2d;color:#fff;border:1px solid #555;border-radius:0;padding:2px 3px;font:11px Arial,sans-serif;height:20px;text-align:center;box-sizing:border-box}
+.tbar input{width:64px}.tbar input.rk{width:60px;background:#5a1414}.tbar input.sm{width:44px}.tbar input.xs{width:28px}.tbar output{display:inline-block;min-width:44px;line-height:16px}.tbar output.prof{background:#005a00;min-width:58px}
+.tbar span{color:#c0c0c0}.tbar .ti{color:#9aa0a6;padding:0 4px}.tbar .warn{color:#f5c518}
+.mgr{position:absolute;left:6px;bottom:56px;z-index:6;width:350px;max-width:calc(100% - 80px);background:rgba(20,20,30,.95);border:1px solid #373737;font:11px Arial,sans-serif;padding:4px}
+.mgr[hidden]{display:none}.mgr .mh{display:flex;justify-content:space-between;align-items:center;color:#fff;font-size:12px;padding:2px}
+.mgr .ms{padding:3px 2px 5px}.mgr .mb{display:grid;grid-template-columns:repeat(5,auto);gap:3px}.mgr button{background:#3c3c3c;color:#fff;border:0;padding:3px 4px;font:11px Arial,sans-serif}
+.mgr button.r{background:#b22222}.mgr button.g{background:#2e8b57}.mgr button.br{background:#8b4513}.mgr button.b{background:#4682b4}.mgr button.y{background:#b8860b}
+.mgr .mx{background:#b22222;padding:1px 6px}.mgr .mr{display:flex;justify-content:space-between;align-items:center;font-family:Consolas,monospace;padding:2px;gap:4px}
+@media(max-width:860px){.mgr .mb{grid-template-columns:repeat(3,auto)}}.port .acts{white-space:nowrap}.port .acts button{padding:2px 6px;margin-left:2px;font-size:11px}
 .toast.ok{border-left-color:var(--up)}.toast.bad{border-left-color:var(--dn)}
 .toast{background:var(--pn);border-left:4px solid var(--blue);padding:10px 14px;border-radius:4px;box-shadow:0 6px 24px #000a;cursor:pointer}
 </style>
@@ -684,51 +692,105 @@ function orderMenu(o,x,y){const m=$('ctxMenu'),side=o.b?'BUY':'SELL',it=[];
   m.querySelectorAll('button').forEach(b=>b.onclick=()=>{m.hidden=true;const f=it[+b.dataset.i][1];f&&f()});
   closePops();m.hidden=false;m.style.left=Math.min(x,innerWidth-m.offsetWidth-8)+'px';m.style.top=Math.min(y,innerHeight-m.offsetHeight-8)+'px'}
 
-// แถบส่งคำสั่ง: แสดงเมื่อเลือกเครื่องมือ Long / Short บนกราฟที่เทรดได้
-cfg.tb=Object.assign({m:'mkt',rm:'amt',rk:100,n:1,sp:0},cfg.tb||{});
+// ---------- แถบเครื่องมือเทรดแบบ TM5 (TOOL / BUY / MKT / 1X / $ / Lot / SL / RR / TP / EXEC / MGR) ----------
+cfg.tb=Object.assign({m:'mkt',rm:'amt',rk:100,n:1,sp:0,rr:1.5,buy:true},cfg.tb||{});
 const livePx=(c,buy)=>{const sp=TRADE?.syms?.[tkey(c.s)];if(sp&&sp.bid>0&&tradeOn())return buy?+sp.ask:+sp.bid;return c.d.at(-1)?.close};
-// โหมดราคาตลาดแบบ TM5: เส้นเข้าลอยตามราคาจริง SL อยู่กับที่ TP คงอัตรา RR เดิม
-function tbFollow(c,o){if(cfg.tb.m!=="mkt"||c.draws.dragging)return;const buy=o.type==='long',px=livePx(c,buy);if(!px)return;
+const toolOf=c=>{const L=c.draws.list(),sel=drawSel&&drawSel.cell===c?L.find(x=>x.id===drawSel.id):null;
+  if(sel&&(sel.type==='long'||sel.type==='short'))return sel;return L.find(x=>x.id===c.toolId)||null};
+// โหมดราคาตลาดแบบ TM5: เส้นเข้าลอยตามราคาจริง SL อยู่กับที่ TP คงอัตรา RR
+function tbFollow(c,o){if(cfg.tb.m!=='mkt'||c.draws.dragging)return;const buy=o.type==='long',px=livePx(c,buy);if(!px)return;
   const d0=Math.abs(o.e-o.sl);if(!d0)return;const rr=Math.abs(o.tp-o.e)/d0;if(Math.abs(px-o.e)<1e-9)return;
-  o.e=px;const d=Math.abs(px-o.sl);if((buy&&o.sl<px)||(!buy&&o.sl>px))o.tp=buy?px+d*rr:px-d*rr;c.draws.refreshAll()}
-function tbCalc(c,o){const name=tkey(c.s),sp=TRADE?.syms?.[name];if(!sp)return null;const buy=o.type==='long',tb=cfg.tb;
+  o.e=px;const d=Math.abs(px-o.sl);if((buy&&o.sl<px)||(!buy&&o.sl>px))o.tp=buy?px+d*rr:px-d*rr;
+  const sec=IND.TFS[c.tf],lt=c.d.at(-1)?.time;if(lt&&o.t2<lt+sec){const w=o.t2-o.t1;o.t1=lt-sec;o.t2=o.t1+Math.max(w,sec*9)}
+  c.draws.refreshAll()}
+function tbCalc(c,o){const name=tkey(c.s),sp=TRADE?.syms?.[name];if(!sp||!o)return null;const buy=o.type==='long',tb=cfg.tb;
   const px=tb.m==='mkt'?livePx(c,buy):o.e;if(!px)return null;
   const rr=Math.abs(o.tp-o.e)/Math.abs(o.e-o.sl),ok=buy?o.sl<px:o.sl>px,risk=tb.rm==='pct'?(TRADE.acct.rb||TRADE.acct.bal)*tb.rk/100:+tb.rk;
-  const lpl=(e)=>Math.abs(e-o.sl)/sp.ts*sp.tv,norm=v=>Math.max(sp.vmin,Math.floor(v/sp.vstep+1e-7)*sp.vstep);
+  const lpl=e=>Math.abs(e-o.sl)/sp.ts*sp.tv,norm=v=>Math.max(sp.vmin,Math.floor(v/sp.vstep+1e-7)*sp.vstep);
   let lot=0,avg=px,parts=[];
-  if(tb.sp>=2){const pc=tb.sp==2?[50,50,0]:[30,35,35],rt=tb.sp==2?[0,40,0]:[0,30,60],size=Math.abs(px-o.sl);let sum=0;
-    const pe=rt.map(r=>buy?px-size*r/100:px+size*r/100),w=pc.map((p,i)=>i==0||(i<tb.sp&&p>0)?p:0);sum=w.reduce((a,b)=>a+b,0);
+  if(tb.sp>=2){const pc=tb.sp==2?[50,50,0]:[30,35,35],rt=tb.sp==2?[0,40,0]:[0,30,60],size=Math.abs(px-o.sl);
+    const pe=rt.map(r=>buy?px-size*r/100:px+size*r/100),w=pc.map((p,i)=>i==0||(i<tb.sp&&p>0)?p:0),sum=w.reduce((x,y)=>x+y,0);
     let pv=0;w.forEach((wi,i)=>{if(wi>0){const v=norm(risk*wi/sum/lpl(pe[i]));parts.push(v);lot+=v;pv+=v*pe[i]}});avg=pv/lot}
   else lot=norm(risk/lpl(px));
-  const real=tb.sp>=2?null:lpl(px)*lot;
-  return {name,buy,px,rr,ok,risk,lot:+lot.toFixed(2),parts,avg,real,sp}}
+  const real=tb.sp>=2?risk:lpl(px)*lot,d=Math.abs(avg-o.sl);
+  const pcT=tb.n==3?[33,33,34]:tb.n==2?[50,50]:[100];let prof=0;pcT.forEach((p,i)=>{prof+=lot*p/100*d*rr*(i+1)/tb.n/sp.ts*sp.tv});
+  return {name,buy,px,rr,ok,risk,lot:+lot.toFixed(2),parts,avg,real,prof,sp,dist:Math.abs(px-o.sl)}}
+function newTool(c){const buy=cfg.tb.buy,px=livePx(c,buy);if(!px)return;const d0=c.d,n=d0.length;
+  let atr=0;for(let i=Math.max(1,n-14);i<n;i++)atr+=Math.max(d0[i].high-d0[i].low,Math.abs(d0[i].high-d0[i-1].close),Math.abs(d0[i].low-d0[i-1].close));
+  atr=atr/Math.min(14,n-1)||px*.002;const dist=atr*2,rr=cfg.tb.rr||1.5,sec=IND.TFS[c.tf],t=d0[n-1].time;
+  const o={id:newId(),type:buy?'long':'short',t1:t-sec,t2:t+sec*8,e:px,sl:buy?px-dist:px+dist,tp:buy?px+dist*rr:px-dist*rr};
+  c.toolId=o.id;c.draws.store([...c.draws.list(),o]);setSel({cell:c,id:o.id})}
+function tbSet(c,o,fn){if(!o)return;fn(o);c.draws.store(c.draws.list())}
 function updTbar(){for(const c of cells){const bar=c.tbar;if(!bar)continue;
-  const o=drawSel&&drawSel.cell===c?c.draws.list().find(x=>x.id===drawSel.id):null;
-  const show=!!(o&&(o.type==='long'||o.type==='short')&&canTrade()&&TRADE.syms?.[tkey(c.s)]);
-  if(!show){bar.hidden=true;bar.dataset.k='';continue}
-  const key=o.id;if(bar.dataset.k!==key){bar.dataset.k=key;const tb=cfg.tb;
-    bar.innerHTML=`<b class="${o.type==='long'?'up':'dn'}">${o.type==='long'?'BUY':'SELL'} ${esc(tkey(c.s))}</b>
-      <select data-k="m" aria-label="วิธีเข้า"><option value="mkt">ราคาตลาด (เส้นเข้าตามราคา)</option><option value="pend">รอราคา (เส้นเข้าที่วาง)</option></select>
-      <span>เสี่ยง</span><select data-k="rm" aria-label="หน่วยความเสี่ยง"><option value="amt">$</option><option value="pct">%</option></select><input data-k="rk" type="number" step="any" min="0" aria-label="ความเสี่ยง">
-      <span>TP</span><select data-k="n" aria-label="จำนวน TP"><option>1</option><option>2</option><option>3</option></select>
-      <span>แยกไม้</span><select data-k="sp" aria-label="แยกไม้เข้า"><option value="0">1x</option><option value="2">2x</option><option value="3">3x</option></select>
-      <span class="ti"></span><button class="go">ส่งคำสั่ง</button>`;
-    bar.querySelectorAll('[data-k]').forEach(el=>{el.value=String(tb[el.dataset.k]);el.onchange=el.oninput=()=>{const k=el.dataset.k;tb[k]=k==='m'||k==='rm'?el.value:+el.value;if(k==='sp'&&tb.sp>=2){tb.n=1;bar.querySelector('[data-k=n]').value='1'}save();tbInfo(c,bar)}});
-    bar.querySelector('.go').onclick=()=>tbSend(c);
-    ['pointerdown','touchstart'].forEach(ev=>bar.addEventListener(ev,e=>e.stopPropagation(),{passive:true}))}
-  bar.hidden=false;tbInfo(c,bar)}}
-function tbInfo(c,bar){const o=c.draws.list().find(x=>x.id===bar.dataset.k);if(!o)return;tbFollow(c,o);const r=tbCalc(c,o),ti=bar.querySelector('.ti');if(!r){ti.textContent='–';return}
-  ti.innerHTML=!r.ok?`<span class="warn">SL อยู่ผิดฝั่งของราคา${cfg.tb.m==='mkt'?'ตลาดตอนนี้ (เลือก "รอราคา" หรือย้าย SL)':'เข้า'}</span>`:
-    `Lot <b>${r.parts.length>1?r.parts.map(v=>v.toFixed(2)).join('+'):r.lot.toFixed(2)}</b> · เสี่ยง <b>${money(r.real??r.risk)}</b> · RR <b>${r.rr.toFixed(2)}</b>${cfg.tb.sp>=2?' · TP จากราคาเฉลี่ย':''}${r.lot>(TRADE.acct.maxLot||1e9)?' <span class="warn">เกิน MaxLot</span>':''}`}
-function tbSend(c){const o=c.draws.list().find(x=>x.id===c.tbar.dataset.k);if(!o)return;const r=tbCalc(c,o),tb=cfg.tb;if(!r)return;
+  const show=!!(canTrade()&&TRADE.syms?.[tkey(c.s)]&&c.d.length);
+  if(!show){bar.hidden=true;bar.dataset.k='';c.mgr&&(c.mgr.hidden=true);continue}
+  if(bar.dataset.k!=='1'){bar.dataset.k='1';
+    bar.innerHTML=`<button data-a="tool">TOOL</button><button data-a="dir"></button><button data-a="mode"></button><button data-a="split"></button>
+      <select data-k="rm" aria-label="หน่วยความเสี่ยง"><option value="amt">$</option><option value="pct">%</option></select><input data-k="rk" type="number" step="any" min="0" class="rk" aria-label="ความเสี่ยง">
+      <output class="prof">-</output><span>Lot</span><output class="lot">-</output><span>SL</span><input data-k="sl" type="number" step="any" min="0" aria-label="ระยะ SL">
+      <span>RR</span><input data-k="rr" type="number" step="0.1" min="0.1" class="sm" aria-label="RR"><span>TP</span><input data-k="n" type="number" min="1" max="3" class="xs" aria-label="จำนวน TP">
+      <button data-a="exec" class="exec">EXEC</button><button data-a="mgr">MGR</button><span class="ti"></span>`;
+    bar.querySelector('[data-k=rm]').onchange=e=>{cfg.tb.rm=e.target.value;save();tbInfo(c,bar)};
+    bar.querySelector('[data-k=rk]').onchange=e=>{const v=+e.target.value;if(v>0)cfg.tb.rk=v;save();tbInfo(c,bar)};
+    bar.querySelector('[data-k=n]').onchange=e=>{cfg.tb.n=Math.max(1,Math.min(3,Math.round(+e.target.value||1)));if(cfg.tb.sp>=2)cfg.tb.n=1;save();tbInfo(c,bar)};
+    bar.querySelector('[data-k=rr]').onchange=e=>{const v=+e.target.value;if(v>0){cfg.tb.rr=v;tbSet(c,toolOf(c),o=>{const d=Math.abs(o.e-o.sl);o.tp=o.type==='long'?o.e+d*v:o.e-d*v})}save();tbInfo(c,bar)};
+    bar.querySelector('[data-k=sl]').onchange=e=>{const v=+e.target.value;if(v>0)tbSet(c,toolOf(c),o=>{const rr=Math.abs(o.tp-o.e)/Math.abs(o.e-o.sl);o.sl=o.type==='long'?o.e-v:o.e+v;o.tp=o.type==='long'?o.e+v*rr:o.e-v*rr});tbInfo(c,bar)};
+    bar.querySelectorAll('button[data-a]').forEach(btn=>btn.onclick=()=>{const a=btn.dataset.a,o=toolOf(c);
+      if(a==='tool'){if(o){c.draws.remove(o.id);c.toolId=null}else newTool(c)}
+      else if(a==='dir'){cfg.tb.buy=!cfg.tb.buy;save();tbSet(c,o,o=>{const d=Math.abs(o.e-o.sl),rr=Math.abs(o.tp-o.e)/d;o.type=cfg.tb.buy?'long':'short';
+        if(cfg.tb.m==='mkt')o.e=livePx(c,cfg.tb.buy)||o.e;o.sl=cfg.tb.buy?o.e-d:o.e+d;o.tp=cfg.tb.buy?o.e+d*rr:o.e-d*rr})}
+      else if(a==='mode'){cfg.tb.m=cfg.tb.m==='mkt'?'pend':'mkt';save()}
+      else if(a==='split'){cfg.tb.sp=cfg.tb.sp==0?2:cfg.tb.sp==2?3:0;if(cfg.tb.sp>=2)cfg.tb.n=1;save()}
+      else if(a==='exec'){if(!o){newTool(c);note('เปิด TOOL แล้ว ปรับ SL/TP แล้วกด EXEC อีกครั้ง');return}tbSend(c,o)}
+      else if(a==='mgr'){c.mgrOn=!c.mgrOn;renderMgr(c)}
+      tbInfo(c,bar)});
+    ['pointerdown','touchstart','wheel'].forEach(ev=>bar.addEventListener(ev,e=>e.stopPropagation(),{passive:true}))}
+  bar.hidden=false;tbInfo(c,bar);renderMgr(c)}}
+function tbInfo(c,bar){const tb=cfg.tb,o=toolOf(c),q=s0=>bar.querySelector(s0),focus=document.activeElement;
+  if(o&&(o.type==='long')!==tb.buy&&drawSel&&drawSel.cell===c&&drawSel.id===o.id){tb.buy=o.type==='long'}
+  if(o)tbFollow(c,o);
+  q('[data-a=tool]').classList.toggle('on',!!o);
+  const d=q('[data-a=dir]');d.textContent=tb.buy?'BUY':'SELL';d.className=tb.buy?'buy':'sell';
+  const m=q('[data-a=mode]');m.textContent=tb.m==='mkt'?'MKT':'PEND';m.classList.toggle('pend',tb.m!=='mkt');m.title=tb.m==='mkt'?'ราคาตลาด: เส้นเข้าตามราคาจริง':'รอราคา: เข้าที่เส้นที่วาง';
+  const sp=q('[data-a=split]');sp.textContent=(tb.sp||1)+'X';sp.classList.toggle('pend',tb.sp>=2);sp.title='แยกไม้เข้าเมื่อราคาย่อ: 1X = ปิด';
+  const set=(k,v)=>{const el=q(`[data-k=${k}]`);if(el!==focus)el.value=v};
+  set('rm',tb.rm);set('rk',tb.rk);set('n',tb.n);
+  const r=tbCalc(c,o),dg=TRADE.syms[tkey(c.s)]?.dig??2;
+  set('rr',o?(Math.abs(o.tp-o.e)/Math.abs(o.e-o.sl)).toFixed(2):(+tb.rr).toFixed(2));set('sl',o&&r?r.dist.toFixed(dg):'');
+  q('.lot').textContent=r&&r.ok?(r.parts.length>1?r.parts.map(v=>v.toFixed(2)).join('+'):r.lot.toFixed(2)):'-';
+  q('.prof').textContent=r&&r.ok?money(r.prof):'-';
+  const ti=q('.ti');ti.innerHTML=!o?'กด TOOL เพื่อวางจุดเข้า / SL / TP':!r?'':!r.ok?`<span class="warn">SL ผิดฝั่ง${tb.m==='mkt'?'ราคาตลาด':''}</span>`:
+    `เสี่ยง ${money(r.real??r.risk)}${r.lot>(TRADE.acct.maxLot||1e9)?' <span class="warn">เกิน MaxLot</span>':''}`}
+function tbSend(c,o){const r=tbCalc(c,o),tb=cfg.tb;if(!r)return;
   if(!r.ok){note('SL อยู่ผิดฝั่งของราคาเข้า',false);return}if(!(tb.rk>0)){note('ใส่ค่าความเสี่ยงก่อน',false);return}
   const F=v=>{try{return c.c.priceFormatter().format(+v)}catch(e){return v}},a=TRADE.acct;
   const tpTxt=tb.sp>=2?'จากราคาเฉลี่ย RR '+r.rr.toFixed(2):Array.from({length:tb.n},(_,i)=>`TP${i+1} RR ${(r.rr*(i+1)/tb.n).toFixed(2)}`).join(', ');
   const q=`ยืนยันส่งคำสั่ง — ${a.demo?'บัญชีเดโม':'⚠ บัญชีจริง'} (${a.srv})\n\n${r.buy?'BUY':'SELL'} ${r.name}  Lot ≈ ${r.parts.length>1?r.parts.map(v=>v.toFixed(2)).join('+'):r.lot.toFixed(2)}${tb.sp>=2?` (แยก ${tb.sp} ไม้)`:''}\nเข้า: ${tb.m==='mkt'?'ราคาตลาด (≈'+F(r.px)+')':F(o.e)}\nSL: ${F(o.sl)}\nTP: ${tpTxt}\nเสี่ยง ≈ ${money(r.real??r.risk)}\n\nEA จะคำนวณ lot ซ้ำจากราคาจริงตอนส่ง`;
-  if(!confirm(q))return;
-  c.draws.store(c.draws.list());
-  const dg=r.sp.dig??5;sendCmd({a:'open',s:r.name,b:r.buy?1:0,m:tb.m,e:+(+o.e).toFixed(dg),sl:+(+o.sl).toFixed(dg),rr:+r.rr.toFixed(4),n:tb.n,sp:tb.sp,rk:+tb.rk,rm:tb.rm,lot:r.lot,ref:o.id},`${r.buy?'BUY':'SELL'} ${r.name}`)}
-setInterval(()=>{for(const c of cells)if(c.tbar&&!c.tbar.hidden)tbInfo(c,c.tbar)},500);
+  if(!confirm(q))return;c.draws.store(c.draws.list());
+  const dg=r.sp.dig??5;
+  sendCmd({a:'open',s:r.name,b:r.buy?1:0,m:tb.m,e:+(+o.e).toFixed(dg),sl:+(+o.sl).toFixed(dg),rr:+r.rr.toFixed(4),n:tb.n,sp:tb.sp,rk:+tb.rk,rm:tb.rm,lot:r.lot,ref:o.id},`${r.buy?'BUY':'SELL'} ${r.name}`)}
+// ---------- หน้าต่าง MANAGE แบบ TM5 ----------
+function renderMgr(c){let m=c.mgr;if(!c.mgrOn||c.tbar.hidden){if(m)m.hidden=true;c.tbar.querySelector('[data-a=mgr]')?.classList.remove('on');return}
+  c.tbar.querySelector('[data-a=mgr]')?.classList.add('on');
+  if(!m){m=c.mgr=document.createElement('div');m.className='mgr';c.el.append(m);['pointerdown','touchstart','wheel'].forEach(ev=>m.addEventListener(ev,e=>e.stopPropagation(),{passive:true}))}
+  const k=tkey(c.s),P=(TRADE.pos||[]).filter(p=>p.s===k),nP=(TRADE.ord||[]).filter(p=>p.s===k).length;
+  const lb=P.filter(p=>p.b).reduce((x,p)=>x+p.v,0),ls=P.filter(p=>!p.b).reduce((x,p)=>x+p.v,0),pl=P.reduce((x,p)=>x+(+p.pl||0),0);
+  m.hidden=false;
+  m.innerHTML=`<div class="mh"><b>MANAGE - ${esc(k)}</b><button data-m="x" class="mx" aria-label="ปิดหน้าต่าง">x</button></div>
+    <div class="ms ${pl>=0?'up':'dn'}">B ${lb.toFixed(2)} | S ${ls.toFixed(2)} | Pend ${nP} | P/L ${money(pl)}</div>
+    <div class="mb"><button data-m="all" class="r">Close All</button><button data-m="buy">Close Buy</button><button data-m="sell">Close Sell</button><button data-m="profit" class="g">Close Profit</button><button data-m="loss" class="br">Close Loss</button>
+    <button data-m="p50" class="b">Close 50%</button><button data-m="p80" class="b">Close 80%</button><button data-m="be" class="y">Break Even</button><button data-m="dp">Del Pending</button></div>
+    ${P.map(p=>`<div class="mr ${+p.pl>=0?'up':'dn'}"><span>${p.b?'BUY ':'SELL'} ${p.v} @${p.o} SL ${p.sl} TP ${p.tp}  ${money(p.pl)}</span><button data-k="${p.k}" class="mx">x</button></div>`).join('')}`;
+  m.querySelectorAll('button[data-m]').forEach(b=>b.onclick=()=>{const a=b.dataset.m;
+    if(a==='x'){c.mgrOn=false;renderMgr(c);return}
+    const nm2={all:'Close ALL',buy:'Close BUY',sell:'Close SELL',profit:'Close PROFIT',loss:'Close LOSS',p50:'Close 50% ของทุกออเดอร์',p80:'Close 80% ของทุกออเดอร์',be:'ย้าย SL ทุกออเดอร์ไป Break Even',dp:'ลบ pending ทั้งหมด'}[a];
+    if(!confirm(`${nm2} ของ ${k} ?`))return;
+    if(['all','buy','sell','profit','loss'].includes(a))sendCmd({a:'closeall',s:k,f:a},`${nm2} ${k}`);
+    else if(a==='p50'||a==='p80')sendCmd({a:'partialall',s:k,pct:a==='p50'?50:80},`${nm2} ${k}`);
+    else if(a==='be')sendCmd({a:'beall',s:k},`BE ${k}`);else if(a==='dp')sendCmd({a:'delall',s:k},`ลบ pending ${k}`)});
+  m.querySelectorAll('.mr button').forEach(b=>b.onclick=()=>{const p=P.find(x=>String(x.k)===b.dataset.k);if(p&&confirm(`ปิด ${p.b?'BUY':'SELL'} ${k} ${p.v} lot? P/L ${money(p.pl)}`))sendCmd({a:'close',k:String(p.k)},`ปิด ${k}`)})}
+setInterval(()=>{for(const c of cells)if(c.tbar&&!c.tbar.hidden){tbInfo(c,c.tbar)}},500);
+setInterval(()=>{for(const c of cells)if(c.mgrOn)renderMgr(c)},1500);
 
 /* ---------- เครื่องมือวาด: Fibo Retracement, Long / Short Position (Risk : Reward) ---------- */
 const FIB_LV=[[0,'#787b86'],[0.236,'#f23645'],[0.382,'#ff9800'],[0.5,'#4caf50'],[0.618,'#089981'],[0.786,'#00bcd4'],[1,'#787b86']];
