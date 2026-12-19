@@ -174,18 +174,34 @@
   };
   API.types.macd = {
     name: 'MACD', pane: true,
-    params: [['fast', 'Fast', 'int', 12], ['slow', 'Slow', 'int', 26], ['sig', 'Signal', 'int', 9], ['mc', 'สี MACD', 'color', '#2962ff'], ['sc', 'สี Signal', 'color', '#ff6d00']],
-    label: p => `MACD ${p.fast} ${p.slow} ${p.sig}`,
+    params: [['#', 'Inputs'], ['fast', 'Fast length', 'int', 12], ['slow', 'Slow length', 'int', 26], ['src', 'Source', 'select', 'close', ['close', 'open', 'high', 'low', 'hl2', 'hlc3', 'ohlc4']],
+      ['sig', 'Signal smoothing', 'int', 9], ['oscMA', 'Oscillator MA type', 'select', 'EMA', ['EMA', 'SMA']], ['sigMA', 'Signal line MA type', 'select', 'EMA', ['EMA', 'SMA']],
+      ['#', 'Histogram'], ['showH', 'แสดง Histogram', 'bool', true],
+      ['hc0', 'Color 0 (บวก เพิ่มขึ้น)', 'color', '#26a69a'], ['hc1', 'Color 1 (บวก ลดลง)', 'color', '#b2dfdb'],
+      ['hc2', 'Color 2 (ลบ ขึ้น)', 'color', '#ffcdd2'], ['hc3', 'Color 3 (ลบ ลงต่อ)', 'color', '#ff5252'],
+      ['#', 'MACD'], ['showM', 'แสดงเส้น MACD', 'bool', true], ['mc', 'สี MACD', 'color', '#2962ff'], ['mw', 'ความหนา MACD', 'int', 2],
+      ['#', 'Signal line'], ['showS', 'แสดงเส้น Signal', 'bool', true], ['sc', 'สี Signal', 'color', '#ff6d00'], ['sw', 'ความหนา Signal', 'int', 2],
+      ['#', 'Zero'], ['showZ', 'แสดงเส้น Zero', 'bool', true], ['zc', 'สี Zero', 'color', '#787b86'], ['zv', 'ระดับ', 'float', 0]],
+    label: p => `MACD ${p.fast} ${p.slow} ${p.src} ${p.sig}`,
     compute(b, p) {
-      const m = macd(col(b, 'close'), p.fast, p.slow, p.sig);
-      const hc = m.h.map((v, i) => (v == N ? N : v >= 0 ? (i && m.h[i - 1] != N && v < m.h[i - 1] ? '#b2dfdb' : '#26a69a') : (i && m.h[i - 1] != N && v > m.h[i - 1] ? '#ffcdd2' : '#ff5252')));
-      return { hists: [{ key: 'h', data: m.h, colors: hc }], lines: [{ key: 'm', color: p.mc, width: 2, data: m.m }, { key: 's', color: p.sc, width: 2, data: m.s }],
-        legend: i => [{ t: f2(m.h[i]), c: hc[i] || '#787b86' }, { t: f2(m.m[i]), c: p.mc }, { t: f2(m.s[i]), c: p.sc }] };
+      const S = b.map(x => p.src === 'hl2' ? (x.high + x.low) / 2 : p.src === 'hlc3' ? (x.high + x.low + x.close) / 3 : p.src === 'ohlc4' ? (x.open + x.high + x.low + x.close) / 4 : x[p.src] ?? x.close);
+      const m = macd(S, p.fast, p.slow, p.sig, p.oscMA, p.sigMA);
+      const hc = m.h.map((v, i) => { if (v == N) return N; const pv = i ? m.h[i - 1] : N;
+        return v >= 0 ? (pv != N && v < pv ? p.hc1 : p.hc0) : (pv != N && v > pv ? p.hc2 : p.hc3); });
+      const out = { hists: [], lines: [], hlines: [] }, lg = [];
+      if (p.showH) { out.hists.push({ key: 'h', data: m.h, colors: hc }); lg.push(i => ({ t: f2(m.h[i]), c: hc[i] || '#787b86' })); }
+      if (p.showM) { out.lines.push({ key: 'm', color: p.mc, width: p.mw, data: m.m }); lg.push(i => ({ t: f2(m.m[i]), c: p.mc })); }
+      if (p.showS) { out.lines.push({ key: 's', color: p.sc, width: p.sw, data: m.s }); lg.push(i => ({ t: f2(m.s[i]), c: p.sc })); }
+      if (p.showZ) out.hlines.push({ price: p.zv, color: p.zc });
+      if (!out.hists.length && !out.lines.length) out.lines.push({ key: 'z', color: '#00000000', width: 1, data: m.m }); // กันหน้าต่างหาย
+      out.legend = i => lg.map(f => f(i));
+      return out;
     }
   };
-  function macd(C, f, s, g) {
-    const a = ema(C, f), b = ema(C, s), m = a.map((x, i) => (x == N || b[i] == N ? N : x - b[i]));
-    const sg = ema(m, g); return { m, s: sg, h: m.map((x, i) => (x == N || sg[i] == N ? N : x - sg[i])) };
+  function macd(C, f, s, g, ot, st) {
+    const MA = t => (t === 'SMA' ? sma : ema);
+    const a = MA(ot)(C, f), b = MA(ot)(C, s), m = a.map((x, i) => (x == N || b[i] == N ? N : x - b[i]));
+    const sg = MA(st)(m, g); return { m, s: sg, h: m.map((x, i) => (x == N || sg[i] == N ? N : x - sg[i])) };
   }
   const f2 = v => (v == N || isNaN(v) ? '–' : Math.abs(v) >= 1000 ? v.toFixed(2) : Math.abs(v) >= 1 ? v.toFixed(2) : v.toPrecision(4));
 
