@@ -94,6 +94,10 @@ body.nohlc .lg .o{display:none}
 .dash{position:absolute;right:72px;top:8px;z-index:3;display:grid;gap:6px;pointer-events:none}
 .dash table{border-collapse:collapse;font-size:11px;border-radius:4px;overflow:hidden}
 .dash td{padding:2px 7px;white-space:nowrap;text-shadow:0 0 3px #131722,0 0 2px #131722}
+/* ตารางขนาดเล็ก (ค่าเริ่มต้น): ตัวเล็กลง ช่องแคบลง ซ่อนคอลัมน์รายละเอียด */
+body.dS .dash table{font-size:9.5px}body.dS .dash td{padding:1px 4px;line-height:1.25}body.dS .dash td:nth-child(3):not([colspan]){display:none}
+body.dS .dash tr:first-child td:last-child{display:none}body.dS .dash{gap:4px;top:6px}
+body.dOff .dash{display:none}
 @media(max-width:860px){.dash{display:none}}
 .st{position:absolute;inset:0;display:grid;place-items:center;margin:0;color:var(--mute);pointer-events:none;z-index:2}
 @media(max-width:860px){
@@ -271,7 +275,7 @@ const symOpts=()=>groups().map(([g,l])=>`<optgroup label="${g}">${l.map(s=>`<opt
 const def={layout:4,charts:[{s:'bn:BTCUSDT',tf:'1h'},{s:'bn:BTCUSDT',tf:'5m'},{s:'bbs:NVDAXUSDT',tf:'1h'},{s:'bn:PAXGUSDT',tf:'1h'}],ind:{ema1:14,ema2:60,rsi:14},cross:[false,false,false,false],hlines:{}};
 const cfg=Object.assign({},def,LS('cfg')||{});
 def.sync={sym:false,tf:false,cross:true,time:false,range:false};
-const pick=()=>JSON.parse(JSON.stringify({hideOHLC:!!cfg.hideOHLC,split:cfg.split,layout:cfg.layout,charts:cfg.charts,ind:cfg.ind,cross:cfg.cross,sync:cfg.sync}));
+const pick=()=>JSON.parse(JSON.stringify({hideOHLC:!!cfg.hideOHLC,dashSize:cfg.dashSize||'S',split:cfg.split,layout:cfg.layout,charts:cfg.charts,ind:cfg.ind,cross:cfg.cross,sync:cfg.sync}));
 let LAY=LS('lays');
 // แต่ละแท็บจำเลย์เอาต์ที่ใช้อยู่ของตัวเอง (เปิดหลายแท็บคนละเลย์เอาต์ได้)
 const TAB_CUR=(()=>{try{return sessionStorage.getItem('tc_cur')}catch(e){return null}})();
@@ -711,19 +715,20 @@ class Drawings{
   cancel(){if(this.tmp){this.tmp=null;this.chart.applyOptions({handleScroll:true,handleScale:true});this.req?.()}}
   remove(id){this.store(this.list().filter(o=>o.id!==id));if(drawSel?.id===id)setSel(null)}
 }
-function applyOHLC(){document.body.classList.toggle('nohlc',!!cfg.hideOHLC)}
+function applyOHLC(){const b=document.body.classList,d=cfg.dashSize||'S';b.toggle('nohlc',!!cfg.hideOHLC);b.toggle('dS',d==='S');b.toggle('dOff',d==='off')}
 function resetView(cell){
   const ch=cell.chart;ch.timeScale().resetTimeScale();
   ch.panes().forEach(p=>{try{p.priceScale('right').applyOptions({autoScale:true})}catch(e){}});
   ch.timeScale().scrollToRealTime();
 }
 function openCtx(cell,o,x,y){
-  const m=$('ctxMenu'),it=[['reset','รีเซ็ตมุมมองกราฟ'],['ohlc',cfg.hideOHLC?'แสดงค่า O H L C':'ซ่อนค่า O H L C'],['log',(cfg.charts[cell.i].log?'✓ ':'')+'สเกล Log (ลอการิทึม)']];
+  const m=$('ctxMenu'),it=[['reset','รีเซ็ตมุมมองกราฟ'],['ohlc',cfg.hideOHLC?'แสดงค่า O H L C':'ซ่อนค่า O H L C'],['dash','ตารางอินดิเคเตอร์: '+({S:'เล็ก',M:'ปกติ',off:'ซ่อน'}[cfg.dashSize||'S'])+' → '+({S:'ปกติ',M:'ซ่อน',off:'เล็ก'}[cfg.dashSize||'S'])],['log',(cfg.charts[cell.i].log?'✓ ':'')+'สเกล Log (ลอการิทึม)']];
   if(o)it.push(['del','ลบรูปวาดนี้']);
   if(cell.draws.list().length)it.push(['delAll',`ลบรูปวาดทั้งหมดของ ${nm(cell.s)}`]);
   m.innerHTML=it.map(([k,t])=>`<button data-k="${k}">${esc(t)}</button>`).join('');
   m.querySelectorAll('button').forEach(b=>b.onclick=()=>{m.hidden=true;const k=b.dataset.k;
     if(k==='ohlc'){cfg.hideOHLC=!cfg.hideOHLC;save();applyOHLC()}
+    else if(k==='dash'){cfg.dashSize={S:'M',M:'off',off:'S'}[cfg.dashSize||'S'];save();applyOHLC()}
     else if(k==='log'){cfg.charts[cell.i].log=!cfg.charts[cell.i].log;save();cell.applyLog()}
     else if(k==='reset')resetView(cell);else if(k==='del')cell.draws.remove(o.id);else if(k==='delAll'){setSel(null);cell.draws.store([])}});
   closePops();m.hidden=false;m.style.left=Math.min(x,innerWidth-m.offsetWidth-8)+'px';m.style.top=Math.min(y,innerHeight-m.offsetHeight-8)+'px';
@@ -1069,7 +1074,7 @@ let delArm=false;
 function syncInputs(){$('ema1').value=cfg.ind.ema1;$('ema2').value=cfg.ind.ema2;$('layName').textContent=LAY.list[LAY.cur].name}
 function loadLayout(id){
   setCur(id);const L=JSON.parse(JSON.stringify(LAY.list[id]));
-  if(L.layout){cfg.hideOHLC=!!L.hideOHLC;applyOHLC();cfg.split=L.split;cfg.layout=L.layout;cfg.charts=L.charts.map(c=>({...c,s:mig(c.s)}));cfg.ind=L.ind;cfg.cross=L.cross;cfg.sync=Object.assign({},def.sync,L.sync||{})}
+  if(L.layout){cfg.hideOHLC=!!L.hideOHLC;cfg.dashSize=L.dashSize||'S';applyOHLC();cfg.split=L.split;cfg.layout=L.layout;cfg.charts=L.charts.map(c=>({...c,s:mig(c.s)}));cfg.ind=L.ind;cfg.cross=L.cross;cfg.sync=Object.assign({},def.sync,L.sync||{})}
   act=0;syncInputs();build();save();renderLayPop();
 }
 function renderLayPop(){
