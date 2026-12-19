@@ -205,6 +205,12 @@ form input,form .go{grid-column:1/-1}
 #ctxMenu button{display:block;width:100%;text-align:left;padding:8px 12px}
 .pop hr{border:0;border-top:1px solid var(--ln);margin:8px 0}
 #toasts{position:fixed;right:12px;bottom:12px;display:grid;gap:8px;z-index:9;max-width:min(360px,calc(100vw - 24px))}
+.tbar{position:absolute;left:8px;right:72px;bottom:30px;z-index:6;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 8px;
+  background:rgba(19,23,34,.92);border:1px solid var(--ln);border-radius:6px;font-size:12px}
+.tbar[hidden]{display:none}.tbar select,.tbar input{background:#1e222d;color:var(--tx);border:1px solid var(--ln);border-radius:4px;padding:3px 4px;font-size:12px}
+.tbar input{width:62px}.tbar .ti{color:var(--mute);flex:1;min-width:150px}.tbar .ti b{color:var(--tx)}.tbar .go{padding:5px 12px}
+.tbar .warn{color:#f5c518}.port .acts{white-space:nowrap}.port .acts button{padding:2px 6px;margin-left:2px;font-size:11px}
+.toast.ok{border-left-color:var(--up)}.toast.bad{border-left-color:var(--dn)}
 .toast{background:var(--pn);border-left:4px solid var(--blue);padding:10px 14px;border-radius:4px;box-shadow:0 6px 24px #000a;cursor:pointer}
 </style>
 <div class="pop" id="symPop" hidden>
@@ -593,20 +599,41 @@ class TradeLayer{
   detached(){}
   updateAllViews(){}
   paneViews(){return [{zOrder:()=>'top',renderer:()=>({draw:t=>t.useMediaCoordinateSpace(({context,mediaSize})=>{try{this.draw(context,mediaSize)}catch(e){}})})}]}
-  draw(ctx,sz){if(!tradeOn()||cfg.hideTrades||!this.cell.d.length)return;const k=tkey(this.cell.s),D=this.cell.draws,W=sz.width,F=v=>{try{return this.cell.c.priceFormatter().format(+v)}catch(e){return v}};
+  draw(ctx,sz){this.hits=[];if(!tradeOn()||cfg.hideTrades||!this.cell.d.length)return;const k=tkey(this.cell.s),D=this.cell.draws,W=sz.width,F=v=>{try{return this.cell.c.priceFormatter().format(+v)}catch(e){return v}};
     const items=[...(TRADE.pos||[]).filter(p=>p.s===k).map(p=>({...p,pos:1})),...(TRADE.ord||[]).filter(p=>p.s===k)];if(!items.length)return;
     ctx.save();ctx.font='11px -apple-system,Segoe UI,sans-serif';ctx.textAlign='right';
     const line=(p,col,dash,txt,below)=>{const y=D.y(p);if(y==null)return;ctx.strokeStyle=col;ctx.lineWidth=1;ctx.setLineDash(dash);ctx.beginPath();ctx.moveTo(0,Math.round(y)+.5);ctx.lineTo(W,Math.round(y)+.5);ctx.stroke();ctx.setLineDash([]);
-      if(txt){const w=ctx.measureText(txt).width+10,x=W-8,ty=below?y+2:y-16;ctx.fillStyle='rgba(19,23,34,.85)';ctx.fillRect(x-w+2,ty,w,14);ctx.fillStyle=col;ctx.textBaseline='top';ctx.fillText(txt,x-3,ty+2)}};
+      if(txt){const w=ctx.measureText(txt).width+10,x=W-8,ty=below?y+2:y-16;ctx.fillStyle='rgba(19,23,34,.85)';ctx.fillRect(x-w+2,ty,w,14);ctx.fillStyle=col;ctx.textBaseline='top';ctx.fillText(txt,x-3,ty+2);return [x-w+2,ty,x+2,ty+14]}};
+    const drag=this.dragging;
     for(const o of items){
       const side=o.b?'BUY':'SELL';
-      if(o.pos){const plc=o.pl>=0?'#26a69a':'#ef5350';line(o.o,'#b2b5be',[],`${side} ${o.v} · P/L ${money(o.pl)}`,true);ctx.fillStyle=plc}
-      else line(o.o,'#b2b5be',[4,3],`${o.ty} ${o.v} @ ${F(o.o)}`,true);
+      const lab=o.pos?line(o.o,'#b2b5be',[],`${side} ${o.v} · P/L ${money(o.pl)}${canTrade()?'  ⋯':''}`,true):line(o.o,'#b2b5be',[4,3],`${o.ty} ${o.v} @ ${F(o.o)}${canTrade()?'  ⋯':''}`,true);
+      if(lab)this.hits.push({kind:'menu',o,r:lab});
+      for(const [kd,p] of [['sl',o.sl],['tp',o.tp],...(o.pos?[]:[['e',o.o]])])if(p>0){const y=D.y(p);if(y!=null)this.hits.push({kind:kd,o,y})}
       const risk=o.sl>0?Math.abs(o.o-o.sl):0;
       if(o.sl>0){const be=o.b?o.sl>=o.o:o.sl<=o.o;line(o.sl,'#ef5350',[],`SL${be?' (BE)':''} ${F(o.sl)} · ${money(o.slm)}`)}
       if(o.tp>0)line(o.tp,'#26a69a',[],`TP ${F(o.tp)}${risk?` (RR ${(Math.abs(o.tp-o.o)/risk).toFixed(2)})`:''} · ${money(o.tpm)}`);
       if(o.pos&&o.be>0)line(o.be,'#f5c518',[6,4],'BE trigger → SL ไปจุดเข้า')}
+    if(drag&&drag.y!=null){const p=D.pAt(drag.y);line(p,'#2962ff',[2,2],`ย้าย ${drag.kind==='e'?'ราคารอเข้า':drag.kind.toUpperCase()} → ${F(p)} (ปล่อยเพื่อยืนยัน)`)}
     ctx.restore()}
+  hitAt(px,py,touch){if(!canTrade()||cfg.hideTrades)return null;const rad=touch?16:6;
+    for(const h of this.hits||[])if(h.kind==='menu'){const [x0,y0,x1,y1]=h.r;if(px>=x0-4&&px<=x1+4&&py>=y0-(touch?8:2)&&py<=y1+(touch?8:2))return h}
+    let best=null;for(const h of this.hits||[])if(h.kind!=='menu'){const d=Math.abs(py-h.y);if(d<rad&&(!best||d<best.d))best={...h,d}}
+    return best}
+  bind(){const box=this.cell.box,ch=this.cell.chart,D=()=>this.cell.draws,lock=on=>ch.applyOptions({handleScroll:!on,handleScale:!on});
+    const pt=e=>{const r=box.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top]};
+    box.addEventListener('touchstart',e=>{const t=e.touches[0];if(!t||!canTrade())return;const r=box.getBoundingClientRect();
+      if(this.hitAt(t.clientX-r.left,t.clientY-r.top,true)){e.preventDefault()}},{passive:false,capture:true});
+    box.addEventListener('pointerdown',e=>{if(e.button!==0||DRAW_TOOLS.includes(tool))return;const [px,py]=pt(e),h=this.hitAt(px,py,e.pointerType==='touch');if(!h)return;
+      e.stopImmediatePropagation();e.preventDefault();
+      if(h.kind==='menu'){orderMenu(h.o,e.clientX,e.clientY);return}
+      this.dragging={kind:h.kind,o:h.o,y:py,y0:py};lock(true);this.req?.();
+      const mv=ev=>{this.dragging.y=pt(ev)[1];this.req?.()};
+      const up=ev=>{removeEventListener('pointermove',mv);removeEventListener('pointerup',up);removeEventListener('pointercancel',up);lock(false);
+        const d=this.dragging;this.dragging=null;this.req?.();if(!d||Math.abs(d.y-d.y0)<4)return;
+        const p=+D().pAt(d.y).toFixed(TRADE.syms?.[d.o.s]?.dig??5),nmK=d.kind==='e'?'ราคารอเข้า':d.kind.toUpperCase();
+        if(confirm(`แก้ ${nmK} ของ ${d.o.s} #${d.o.k}\nจาก ${d.kind==='e'?d.o.o:d.o[d.kind]} → ${p} ?`))sendCmd({a:'mod',k:String(d.o.k),[d.kind]:p},`แก้ ${nmK} ${d.o.s}`)};
+      addEventListener('pointermove',mv);addEventListener('pointerup',up);addEventListener('pointercancel',up)},true)}
 }
 function renderPort(){const box=$('port');if(!box||$('portPane').hidden)return;
   if(!user){box.innerHTML='<div class="port"><p class="pst">เข้าสู่ระบบ (ปุ่ม ซิงก์) ก่อน แล้วติดตั้ง EA TradeBridge บน MT5</p></div>';return}
@@ -616,11 +643,82 @@ function renderPort(){const box=$('port');if(!box||$('portPane').hidden)return;
   let h=`<div class="port"><p class="pst"><span class="dot${on?' on':''}"></span>${on?'ออนไลน์':'ไม่พบสัญญาณจาก EA'} · ${a.demo?'บัญชีเดโม':'บัญชีจริง'} · ${esc(a.srv||'')}${on?'':` (${age<120?age+' วินาที':Math.round(age/60)+' นาที'}ที่แล้ว)`}</p>
     <div class="acc"><span>Balance</span><b>${money(a.bal)}</b><span>Equity</span><b>${money(a.eq)}</b><span>P/L เปิดอยู่</span><b class="${cls(pl)}">${money(pl)}</b><span>Free margin</span><b>${money(a.free)}</b></div>
     <table><thead><tr><th>สัญลักษณ์</th><th>ฝั่ง</th><th class="r">Lot</th><th class="r">P/L</th></tr></thead><tbody>`;
-  for(const p of TRADE.pos||[])h+=`<tr class="cl" data-s="${esc(p.s)}"><td>${esc(p.s)}</td><td class="${p.b?'up':'dn'}">${p.b?'BUY':'SELL'}</td><td class="r">${p.v}</td><td class="r ${cls(p.pl)}">${money(p.pl)}</td></tr>`;
-  for(const o of TRADE.ord||[])h+=`<tr class="cl" data-s="${esc(o.s)}"><td>${esc(o.s)}</td><td>${esc(o.ty)}</td><td class="r">${o.v}</td><td class="r">@ ${o.o}</td></tr>`;
+  const ct=canTrade();
+  for(const p of TRADE.pos||[])h+=`<tr class="cl" data-s="${esc(p.s)}"><td>${esc(p.s)}</td><td class="${p.b?'up':'dn'}">${p.b?'BUY':'SELL'}</td><td class="r">${p.v}</td><td class="r ${cls(p.pl)}">${money(p.pl)}${ct?`<div class="acts"><button data-a="close" data-k="${p.k}" title="ปิดทั้งหมด">ปิด</button><button data-a="half" data-k="${p.k}" title="ปิด 50%">½</button><button data-a="be" data-k="${p.k}" title="ย้าย SL ไป BE">BE</button></div>`:''}</td></tr>`;
+  for(const o of TRADE.ord||[])h+=`<tr class="cl" data-s="${esc(o.s)}"><td>${esc(o.s)}</td><td>${esc(o.ty)}</td><td class="r">${o.v}</td><td class="r">@ ${o.o}${ct?`<div class="acts"><button data-a="del" data-k="${o.k}">ลบ</button></div>`:''}</td></tr>`;
   if(!(TRADE.pos||[]).length&&!(TRADE.ord||[]).length)h+='<tr><td colspan="4" class="pst">ไม่มีออเดอร์เปิดอยู่</td></tr>';
-  box.innerHTML=h+'</tbody></table><p class="pst">อ่านอย่างเดียว · สั่งเทรดผ่าน MT5 / TM5 ตามเดิม</p></div>';
+  box.innerHTML=h+'</tbody></table>'+(ct?`<p class="pst">รับคำสั่งจากเว็บ: เปิด · ส่งได้อีก ${a.left??'–'} คำสั่งวันนี้ · MaxLot ${a.maxLot}${(TRADE.pos||[]).length?' <button id="closeAllBtn">ปิดทุกออเดอร์</button>':''}<br>เปิดออเดอร์: เลือกเครื่องมือ Long/Short บนกราฟ แล้วกด "ส่งคำสั่ง" ที่แถบด้านล่างกราฟ</p>`:
+    `<p class="pst">${a.allow?'EA เปิดรับคำสั่งแล้ว แต่ปุ่ม Algo Trading ใน MT5 ปิดอยู่':'อ่านอย่างเดียว · เปิดรับคำสั่งจากเว็บได้ที่ AllowTrading ในหน้าตั้งค่า EA TradeBridge'}</p>`)+'</div>';
+  box.querySelectorAll('.acts button').forEach(b=>b.onclick=e=>{e.stopPropagation();const k=b.dataset.k,a2=b.dataset.a,o=[...(TRADE.pos||[]),...(TRADE.ord||[])].find(x=>String(x.k)===k);if(!o)return;
+    if(a2==='close'&&confirm(`ปิด ${o.b?'BUY':'SELL'} ${o.s} ${o.v} lot ทั้งหมด? P/L ${money(o.pl)}`))sendCmd({a:'close',k},`ปิด ${o.s}`);
+    if(a2==='half'&&confirm(`ปิด 50% ของ ${o.s} ${o.v} lot ?`))sendCmd({a:'partial',k,pct:50},`ปิด 50% ${o.s}`);
+    if(a2==='be'&&confirm(`ย้าย SL ของ ${o.s} ไปจุดเข้า ${o.o} ?`))sendCmd({a:'be',k},`BE ${o.s}`);
+    if(a2==='del'&&confirm(`ลบ ${o.ty} ${o.s} ${o.v} lot ?`))sendCmd({a:'del',k},`ลบ pending ${o.s}`)});
+  const cab=$('closeAllBtn');if(cab)cab.onclick=()=>{const n=(TRADE.pos||[]).length,pl=(TRADE.pos||[]).reduce((s,p)=>s+(+p.pl||0),0);
+    if(confirm(`ปิดทุกออเดอร์ ${n} ไม้? P/L รวม ${money(pl)}`))sendCmd({a:'closeall',f:'all'},'ปิดทุกออเดอร์')};
   box.querySelectorAll('tr.cl').forEach(r=>r.onclick=()=>{const n=r.dataset.s,id=MT5.find(x=>raw(x)===n);if(id)setSym(id)})}
+
+/* ---------- ส่งคำสั่งเทรดผ่าน TradeBridge (EA ตรวจซ้ำทุกคำสั่ง) ---------- */
+const canTrade=()=>tradeOn()&&!!TRADE.acct?.trade&&!!user;
+function note(m,ok){const t=document.createElement('div');t.className='toast '+(ok===true?'ok':ok===false?'bad':'');t.textContent=m;t.onclick=()=>t.remove();$('toasts').append(t);setTimeout(()=>t.remove(),ok===false?15000:7000)}
+const pendCmd={};
+function sendCmd(o,label){if(!canTrade()){note('ยังส่งคำสั่งไม่ได้: TradeBridge ไม่ได้เปิดรับคำสั่ง หรือ MT5 ออฟไลน์',false);return}
+  const r=db.ref(`users/${user.uid}/cmd`).push();pendCmd[r.key]=label||o.a;
+  r.set({...o,t:firebase.database.ServerValue.TIMESTAMP}).then(()=>note(`ส่งคำสั่งแล้ว: ${label||o.a} — รอ MT5…`)).catch(e=>note('ส่งไม่สำเร็จ: '+(e.code||e.message),false));
+  setTimeout(()=>{if(pendCmd[r.key]){delete pendCmd[r.key];note(`ไม่ได้รับคำตอบจาก MT5 ใน 20 วินาที (${label||o.a}) ตรวจแท็บพอร์ตก่อนส่งซ้ำ`,false)}},20000)}
+function resHub(){db.ref(`users/${user.uid}/res`).on('child_added',s=>{const v=s.val()||{};s.ref.remove().catch(()=>{});
+  const mine=pendCmd[s.key]!=null;delete pendCmd[s.key];if(!mine&&Date.now()/1000-(v.t||0)>60)return;
+  note((v.ok?'✓ ':'✗ ')+(v.m||''),!!v.ok);if(v.ok&&v.a==='open'&&v.ref)cells.forEach(c=>{if(c.draws.list().some(o=>o.id===v.ref))c.draws.remove(v.ref)})})}
+function orderMenu(o,x,y){const m=$('ctxMenu'),side=o.b?'BUY':'SELL',it=[];
+  if(o.ty){it.push([`ลบ ${o.ty} ${o.s} ${o.v}`,()=>confirm(`ลบ pending ${o.ty} ${o.s} ${o.v} lot @ ${o.o} ?`)&&sendCmd({a:'del',k:String(o.k)},`ลบ pending ${o.s}`)])}
+  else{
+    it.push([`ปิดออเดอร์ ${side} ${o.s} ${o.v} (P/L ${money(o.pl)})`,()=>confirm(`ปิดออเดอร์ ${side} ${o.s} ${o.v} lot ทั้งหมด?\nP/L ตอนนี้ ${money(o.pl)}`)&&sendCmd({a:'close',k:String(o.k)},`ปิด ${o.s}`)]);
+    for(const p of [50,80])it.push([`ปิด ${p}%`,()=>confirm(`ปิด ${p}% ของ ${side} ${o.s} ${o.v} lot ?`)&&sendCmd({a:'partial',k:String(o.k),pct:p},`ปิด ${p}% ${o.s}`)]);
+    it.push(['ย้าย SL ไปจุดคุ้มทุน (BE)',()=>confirm(`ย้าย SL ของ ${o.s} ไปจุดเข้า ${o.o} ?`)&&sendCmd({a:'be',k:String(o.k)},`BE ${o.s}`)])}
+  it.push(['ลากเส้น SL / TP บนกราฟเพื่อแก้ราคา',null]);
+  m.innerHTML=it.map(([t,f],i)=>`<button data-i="${i}"${f?'':' disabled style="color:var(--mute)"'}>${esc(t)}</button>`).join('');
+  m.querySelectorAll('button').forEach(b=>b.onclick=()=>{m.hidden=true;const f=it[+b.dataset.i][1];f&&f()});
+  closePops();m.hidden=false;m.style.left=Math.min(x,innerWidth-m.offsetWidth-8)+'px';m.style.top=Math.min(y,innerHeight-m.offsetHeight-8)+'px'}
+
+// แถบส่งคำสั่ง: แสดงเมื่อเลือกเครื่องมือ Long / Short บนกราฟที่เทรดได้
+cfg.tb=Object.assign({m:'mkt',rm:'amt',rk:100,n:1,sp:0},cfg.tb||{});
+function tbCalc(c,o){const name=tkey(c.s),sp=TRADE?.syms?.[name];if(!sp)return null;const buy=o.type==='long',tb=cfg.tb;
+  const px=tb.m==='mkt'?c.d.at(-1)?.close:o.e;if(!px)return null;
+  const rr=Math.abs(o.tp-o.e)/Math.abs(o.e-o.sl),ok=buy?o.sl<px:o.sl>px,risk=tb.rm==='pct'?(TRADE.acct.rb||TRADE.acct.bal)*tb.rk/100:+tb.rk;
+  const lpl=(e)=>Math.abs(e-o.sl)/sp.ts*sp.tv,norm=v=>Math.max(sp.vmin,Math.floor(v/sp.vstep+1e-7)*sp.vstep);
+  let lot=0,avg=px,parts=[];
+  if(tb.sp>=2){const pc=tb.sp==2?[50,50,0]:[30,35,35],rt=tb.sp==2?[0,40,0]:[0,30,60],size=Math.abs(px-o.sl);let sum=0;
+    const pe=rt.map(r=>buy?px-size*r/100:px+size*r/100),w=pc.map((p,i)=>i==0||(i<tb.sp&&p>0)?p:0);sum=w.reduce((a,b)=>a+b,0);
+    let pv=0;w.forEach((wi,i)=>{if(wi>0){const v=norm(risk*wi/sum/lpl(pe[i]));parts.push(v);lot+=v;pv+=v*pe[i]}});avg=pv/lot}
+  else lot=norm(risk/lpl(px));
+  const real=tb.sp>=2?null:lpl(px)*lot;
+  return {name,buy,px,rr,ok,risk,lot:+lot.toFixed(2),parts,avg,real,sp}}
+function updTbar(){for(const c of cells){const bar=c.tbar;if(!bar)continue;
+  const o=drawSel&&drawSel.cell===c?c.draws.list().find(x=>x.id===drawSel.id):null;
+  const show=!!(o&&(o.type==='long'||o.type==='short')&&canTrade()&&TRADE.syms?.[tkey(c.s)]);
+  if(!show){bar.hidden=true;bar.dataset.k='';continue}
+  const key=o.id;if(bar.dataset.k!==key){bar.dataset.k=key;const tb=cfg.tb;
+    bar.innerHTML=`<b class="${o.type==='long'?'up':'dn'}">${o.type==='long'?'BUY':'SELL'} ${esc(tkey(c.s))}</b>
+      <select data-k="m" aria-label="วิธีเข้า"><option value="mkt">ราคาตลาด</option><option value="pend">รอราคา (เส้นเข้า)</option></select>
+      <span>เสี่ยง</span><select data-k="rm" aria-label="หน่วยความเสี่ยง"><option value="amt">$</option><option value="pct">%</option></select><input data-k="rk" type="number" step="any" min="0" aria-label="ความเสี่ยง">
+      <span>TP</span><select data-k="n" aria-label="จำนวน TP"><option>1</option><option>2</option><option>3</option></select>
+      <span>แยกไม้</span><select data-k="sp" aria-label="แยกไม้เข้า"><option value="0">1x</option><option value="2">2x</option><option value="3">3x</option></select>
+      <span class="ti"></span><button class="go">ส่งคำสั่ง</button>`;
+    bar.querySelectorAll('[data-k]').forEach(el=>{el.value=String(tb[el.dataset.k]);el.onchange=el.oninput=()=>{const k=el.dataset.k;tb[k]=k==='m'||k==='rm'?el.value:+el.value;if(k==='sp'&&tb.sp>=2){tb.n=1;bar.querySelector('[data-k=n]').value='1'}save();tbInfo(c,bar)}});
+    bar.querySelector('.go').onclick=()=>tbSend(c);
+    ['pointerdown','touchstart'].forEach(ev=>bar.addEventListener(ev,e=>e.stopPropagation(),{passive:true}))}
+  bar.hidden=false;tbInfo(c,bar)}}
+function tbInfo(c,bar){const o=c.draws.list().find(x=>x.id===bar.dataset.k);if(!o)return;const r=tbCalc(c,o),ti=bar.querySelector('.ti');if(!r){ti.textContent='–';return}
+  ti.innerHTML=!r.ok?`<span class="warn">SL อยู่ผิดฝั่งของราคา${cfg.tb.m==='mkt'?'ตลาดตอนนี้ (เลือก "รอราคา" หรือย้าย SL)':'เข้า'}</span>`:
+    `Lot <b>${r.parts.length>1?r.parts.map(v=>v.toFixed(2)).join('+'):r.lot.toFixed(2)}</b> · เสี่ยง <b>${money(r.real??r.risk)}</b> · RR <b>${r.rr.toFixed(2)}</b>${cfg.tb.sp>=2?' · TP จากราคาเฉลี่ย':''}${r.lot>(TRADE.acct.maxLot||1e9)?' <span class="warn">เกิน MaxLot</span>':''}`}
+function tbSend(c){const o=c.draws.list().find(x=>x.id===c.tbar.dataset.k);if(!o)return;const r=tbCalc(c,o),tb=cfg.tb;if(!r)return;
+  if(!r.ok){note('SL อยู่ผิดฝั่งของราคาเข้า',false);return}if(!(tb.rk>0)){note('ใส่ค่าความเสี่ยงก่อน',false);return}
+  const F=v=>{try{return c.c.priceFormatter().format(+v)}catch(e){return v}},a=TRADE.acct;
+  const tpTxt=tb.sp>=2?'จากราคาเฉลี่ย RR '+r.rr.toFixed(2):Array.from({length:tb.n},(_,i)=>`TP${i+1} RR ${(r.rr*(i+1)/tb.n).toFixed(2)}`).join(', ');
+  const q=`ยืนยันส่งคำสั่ง — ${a.demo?'บัญชีเดโม':'⚠ บัญชีจริง'} (${a.srv})\n\n${r.buy?'BUY':'SELL'} ${r.name}  Lot ≈ ${r.parts.length>1?r.parts.map(v=>v.toFixed(2)).join('+'):r.lot.toFixed(2)}${tb.sp>=2?` (แยก ${tb.sp} ไม้)`:''}\nเข้า: ${tb.m==='mkt'?'ราคาตลาด (≈'+F(r.px)+')':F(o.e)}\nSL: ${F(o.sl)}\nTP: ${tpTxt}\nเสี่ยง ≈ ${money(r.real??r.risk)}\n\nEA จะคำนวณ lot ซ้ำจากราคาจริงตอนส่ง`;
+  if(!confirm(q))return;
+  const dg=r.sp.dig??5;sendCmd({a:'open',s:r.name,b:r.buy?1:0,m:tb.m,e:+(+o.e).toFixed(dg),sl:+(+o.sl).toFixed(dg),rr:+r.rr.toFixed(4),n:tb.n,sp:tb.sp,rk:+tb.rk,rm:tb.rm,lot:r.lot,ref:o.id},`${r.buy?'BUY':'SELL'} ${r.name}`)}
+setInterval(()=>{for(const c of cells)if(c.tbar&&!c.tbar.hidden)tbInfo(c,c.tbar)},1000);
 
 /* ---------- เครื่องมือวาด: Fibo Retracement, Long / Short Position (Risk : Reward) ---------- */
 const FIB_LV=[[0,'#787b86'],[0.236,'#f23645'],[0.382,'#ff9800'],[0.5,'#4caf50'],[0.618,'#089981'],[0.786,'#00bcd4'],[1,'#787b86']];
@@ -628,7 +726,7 @@ const DRAW_TOOLS=['fib','long','short'];
 let drawSel=null;
 // เลือกรูปวาดอยู่ หรือกำลังใช้เครื่องมือวาด: ล็อกการเลื่อนหน้าเว็บบนกราฟนั้น (มือถือ)
 function updTouch(){cells.forEach(c=>{c.box.style.touchAction=(drawSel&&drawSel.cell===c)||DRAW_TOOLS.includes(tool)?'none':''})}
-function setSel(v){drawSel=v;updTouch()}
+function setSel(v){drawSel=v;updTouch();try{updTbar()}catch(e){}}
 // กันหน้าเว็บเลื่อนทั้งหน้า ระหว่างลากรูปวาด (Chrome Android)
 document.addEventListener('touchmove',e=>{if(cells.some(c=>c.draws?.dragging||c.draws?.tmp))e.preventDefault()},{passive:false});
 const TOUCH=matchMedia('(hover:none)').matches;   // {cell, id}
@@ -640,7 +738,7 @@ class Drawings{
   updateAllViews(){}
   paneViews(){return [{zOrder:()=>'top',renderer:()=>({draw:t=>t.useMediaCoordinateSpace(({context,mediaSize})=>{try{this.draw(context,mediaSize)}catch(e){}})})}]}
   list(){return cfg.draws?.[this.cell.s]||[]}
-  store(arr){cfg.draws=cfg.draws||{};if(arr.length)cfg.draws[this.cell.s]=arr;else delete cfg.draws[this.cell.s];save();this.refreshAll()}
+  store(arr){cfg.draws=cfg.draws||{};if(arr.length)cfg.draws[this.cell.s]=arr;else delete cfg.draws[this.cell.s];save();this.refreshAll();try{updTbar()}catch(e){}}
   refreshAll(){cells.forEach(c=>c.s===this.cell.s&&c.draws?.req?.())}
   // เวลา <-> ตำแหน่ง (รองรับเวลาระหว่างแท่งและอนาคต)
   t2l(t){const d=this.cell.d,n=d.length,sec=IND.TFS[this.cell.tf];if(!n)return null;
@@ -809,7 +907,8 @@ class Cell{
     this.shapes=new Shapes(this);this.c.attachPrimitive(this.shapes);
     this.draws=new Drawings(this);this.c.attachPrimitive(this.draws);this.draws.bind();
     this.waves=new WaveLayer(this);this.c.attachPrimitive(this.waves);
-    this.trades=new TradeLayer(this);this.c.attachPrimitive(this.trades);
+    this.trades=new TradeLayer(this);this.c.attachPrimitive(this.trades);this.trades.bind();
+    this.tbar=document.createElement('div');this.tbar.className='tbar';this.tbar.hidden=true;this.el.append(this.tbar);
     this.inds=c.inds.map(s=>new Ind(this,s));
     ch.subscribeCrosshairMove(p=>{this.hover=!!(p&&p.time);this.legend(p);
       if(syncing||!cfg.sync.cross||driver!==this)return;syncing=true;
@@ -1175,9 +1274,9 @@ function startSync(){
     if(!r||!r.lays){push();return}
     if(r.t>localT)applyRemote(r);else if(r.t<localT)push()});
 }
-function tradeHub(){db.ref('users/'+user.uid+'/trade').on('value',s=>{TRADE=s.val();renderPort();cells.forEach(c=>c.trades?.req?.())})}
+function tradeHub(){db.ref('users/'+user.uid+'/trade').on('value',s=>{TRADE=s.val();renderPort();cells.forEach(c=>c.trades?.req?.());updTbar()});resHub()}
 setInterval(()=>{renderPort();cells.forEach(c=>c.trades?.req?.())},15000);
-if(location.protocol==='file:')window.__dbg={trade:v=>{TRADE=v;renderPort();cells.forEach(c=>c.trades?.req?.())},login:()=>{user={uid:'test'}}};   // ใช้ทดสอบในเครื่องเท่านั้น
+if(location.protocol==='file:')window.__dbg={trade:v=>{TRADE=v;renderPort();cells.forEach(c=>c.trades?.req?.());updTbar()},login:()=>{user={uid:'test'}},sent:[],fakeDb:()=>{db={ref:p=>({push:()=>({key:'k'+Date.now(),set:o=>{window.__dbg.sent.push({p,o});return Promise.resolve()}})})};window.firebase=window.firebase||{};firebase.database=firebase.database||{};firebase.database.ServerValue={TIMESTAMP:'ts'}}};   // ใช้ทดสอบในเครื่องเท่านั้น
 function mt5Hub(){
   db.ref('mt5/list').on('value',s=>{MT5=(s.val()||[]).map(x=>'mt5:'+x);lists();cells.forEach(c=>isMT(c.s)&&!c.d.length&&c.load())});
   db.ref('mt5/hb').on('value',s=>{mt5Hb=+s.val()||0;cloudUI()});
