@@ -214,21 +214,25 @@ form input,form .go{grid-column:1/-1}
 <div id="toasts"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@5.2.1/dist/lightweight-charts.standalone.production.js"></script>
-<script src="indicators.js?v=20261219m"></script>
+<script src="indicators.js?v=20261219h"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
 <script src="firebase-config.js"></script>
 <script>
 {
-const TF=[['1m','1m'],['5m','5m'],['15m','15m'],['1h','1h'],['4h','4h'],['1d','D']];
+const TF=[['1m','1m'],['5m','5m'],['15m','15m'],['1h','1h'],['4h','4h'],['1d','D'],['1w','W'],['1M','M'],['3M','3M']];
+const LONG=['1d','1w','1M','3M'];
+/* ข้อมูลย้อนหลังเต็มประวัติ (Yahoo, อัปเดตทุกเช้าโดย GitHub Actions ไปที่ branch data) */
+const HIST='https://raw.githubusercontent.com/tomxnattawut/my-charts/data/';
+const YHI={SPX:'^GSPC',NDX:'^NDX',DJI:'^DJI',VIX:'^VIX',HSI:'^HSI',DXY:'DX-Y.NYB',USDTHB:'THB=X',GOLD:'GC=F',SILVER:'SI=F'};
 const CRYPTO=['BTCUSDT','ETHUSDT','SOLUSDT','BNBUSDT','XRPUSDT','DOGEUSDT'].map(s=>'bn:'+s);
 /* รายการหุ้นของผู้ใช้ เรียงตามลำดับที่จะแสดง */
 const MYETF=['QQQ','VOO'];
 const MYINDEX=['DJI','DXY','HSI','NDX','SPX','USDTHB','VIX'];
 const MYSTOCKS=['AAPL','AMZN','GOOGL','GOOG','META','MSFT','NVDA','TSLA','ABT','AVGO','CAT','CCI','CRM','DUK','ENPH','FSLR','INTC','ISRG','LLY','MANH','NEE','NOW','PLD','PWR','PLTR','UNH','ADBE','AI','AMD','ARM','ASML','AXP','BRK.B','COIN','COKE','CRWD','DIS','DRUG','ENTX','FIX','HIMS','HOOD','IREN','KALA','KO','KRRO','MA','MARA','MCD','MLYS','MSTR','MU','NBIS','NFLX','NKE','NVO','ONDS','ORCL','PG','PYPL','RKLB','RR','RZLV','SBUX','SMCI','SNDK','SPCX','STRL','TMDX','TSM','V','UBER','WVE','ANT'];
 const FALLBACK=['NVDA','AAPL','MSFT','GOOGL','AMZN','META','TSLA'].map(t=>'bbs:'+t+'XUSDT');
-const BBI={'1m':'1','5m':'5','15m':'15','1h':'60','4h':'240','1d':'D'};
+const BBI={'1m':'1','5m':'5','15m':'15','1h':'60','4h':'240','1d':'D','1w':'W','1M':'M'};
 const REST=['https://api.binance.com','https://data-api.binance.vision'];
 const WS='wss://stream.binance.com:9443';
 const BB_REST=['https://api.bybit.com','https://api.bytick.com'];
@@ -241,14 +245,19 @@ const src=id=>id.split(':')[0],raw=id=>id.split(':')[1];
 const cat=id=>src(id)==='bbl'?'linear':'spot';
 const isBB=id=>src(id)==='bbs'||src(id)==='bbl';
 const isMT=id=>src(id)==='mt5';
-const nm=id=>id==='bbl:XAUUSDT'?'XAUUSD':id==='bn:BTCUSDT'?'BTCUSD':src(id)==='bbs'?raw(id).slice(0,-5):src(id)==='bbl'?raw(id).slice(0,-4):raw(id);
-const desc=id=>isMT(id)?'Exness MT5':id==='bbl:XAUUSDT'?'ทองคำ · Bybit':id==='bn:PAXGUSDT'?'โทเคนทองคำ · Binance':src(id)==='bbs'?'xStocks · Bybit':src(id)==='bbl'?'หุ้น · Bybit':'Binance';
+const isYH=id=>src(id)==='yh';
+// สัญลักษณ์ -> ชื่อบน Yahoo (สำหรับข้อมูลย้อนหลังยาว)
+const yhOf=id=>{const s=src(id),r=raw(id);if(s==='yh')return YHI[r]||r.replace('.','-');if(id==='bbl:XAUUSDT'||id==='bn:PAXGUSDT')return 'GC=F';
+  if(id==='bn:BTCUSDT')return 'BTC-USD';if(id==='bn:ETHUSDT')return 'ETH-USD';
+  if(s==='bbs'||s==='bbl'){const t=s==='bbs'?r.slice(0,-5):r.slice(0,-4);return t==='BRKB'?'BRK-B':t}return null};
+const nm=id=>isYH(id)?raw(id):id==='bbl:XAUUSDT'?'XAUUSD':id==='bn:BTCUSDT'?'BTCUSD':src(id)==='bbs'?raw(id).slice(0,-5):src(id)==='bbl'?raw(id).slice(0,-4):raw(id);
+const desc=id=>isYH(id)?'Yahoo · เฉพาะ D/W/M/3M':isMT(id)?'Exness MT5':id==='bbl:XAUUSDT'?'ทองคำ · Bybit':id==='bn:PAXGUSDT'?'โทเคนทองคำ · Binance':src(id)==='bbs'?'xStocks · Bybit':src(id)==='bbl'?'หุ้น · Bybit':'Binance';
 const mig=s=>!s||s.includes(':')?s:(/XUSDT$/.test(s)?'bbs:'+s:'bn:'+s);
 const tfl=v=>TF.find(t=>t[0]===v)[1];
 const fmt=p=>p==null||isNaN(p)?'–':p>=1000?p.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):p>=1?p.toFixed(p>=100?2:4):p.toPrecision(5);
 const SVGL={3:'<rect x="4" y="4" width="16" height="16" rx="1"/><path d="M4 12h16"/>',1:'<rect x="4" y="4" width="16" height="16" rx="1"/>',2:'<rect x="4" y="4" width="16" height="16" rx="1"/><path d="M12 4v16"/>',4:'<rect x="4" y="4" width="16" height="16" rx="1"/><path d="M12 4v16M4 12h16"/>'};
 let STK=FALLBACK,ETF=[],GOLD=['bn:PAXGUSDT'],MISS=[],MT5=[];
-const groups=()=>[['ดัชนี (Exness MT5)',MT5],['ดัชนี / ETF',ETF],['ทองคำ',GOLD],['คริปโต',CRYPTO],['หุ้นอเมริกา',STK]].filter(g=>g[1].length);
+const groups=()=>[['ดัชนี (Exness MT5)',MT5],['ดัชนี / ETF',ETF],['ทองคำ',GOLD],['คริปโต',CRYPTO],['หุ้นอเมริกา',STK],['ดัชนี / หุ้น (Yahoo · D ขึ้นไป)',[...Object.keys(YHI),...MISS.filter(t=>!YHI[t])].map(t=>'yh:'+t)]].filter(g=>g[1].length);
 const symOpts=()=>groups().map(([g,l])=>`<optgroup label="${g}">${l.map(s=>`<option value="${s}">${nm(s)}</option>`).join('')}</optgroup>`).join('');
 
 const def={layout:4,charts:[{s:'bn:BTCUSDT',tf:'1h'},{s:'bn:BTCUSDT',tf:'5m'},{s:'bbs:NVDAXUSDT',tf:'1h'},{s:'bn:PAXGUSDT',tf:'1h'}],ind:{ema1:14,ema2:60,rsi:14},cross:[false,false,false,false],hlines:{}};
@@ -289,7 +298,25 @@ async function resolve(){
 }
 function apply(r){if(r.stk.length)STK=r.stk;ETF=r.etf||[];GOLD=r.gold?['bbl:XAUUSDT','bn:PAXGUSDT']:['bn:PAXGUSDT'];MISS=r.miss||[]}
 // โหลดแท่งย้อนหลัง: กราฟหลัก 2,000 แท่ง (ให้ตัวกรอง H1 / VWAP / Dow มีข้อมูลอุ่นเครื่องพอ), TF ใหญ่ 600 แท่ง
+// จัดกลุ่มแท่งรายวันเป็น W / M / 3M (เวลาแท่ง = วันแรกของช่วง)
+function agg(d,tf){if(tf==='1d')return d;const out=[];let key=null,b=null;
+  for(const x of d){const t=new Date((x.time-TZ)*1000);let k;
+    if(tf==='1w'){const dw=(t.getUTCDay()+6)%7;k=Date.UTC(t.getUTCFullYear(),t.getUTCMonth(),t.getUTCDate()-dw)/1000}
+    else{const m=t.getUTCMonth();k=Date.UTC(t.getUTCFullYear(),tf==='3M'?m-m%3:m,1)/1000}
+    if(k!==key){if(b)out.push(b);key=k;b={time:k+TZ,open:x.open,high:x.high,low:x.low,close:x.close,volume:x.volume||0}}
+    else{b.high=Math.max(b.high,x.high);b.low=Math.min(b.low,x.low);b.close=x.close;b.volume+=x.volume||0}}
+  if(b)out.push(b);return out}
+const histCache={};
+async function hist(sym){const c=histCache[sym];if(c&&Date.now()-c.at<36e5)return c.d;
+  const f=sym.replace('^','_').replace('=','_').replace('.','_')+'.json';
+  const r=await fetch(HIST+f+'?t='+Math.floor(Date.now()/36e5));if(!r.ok)throw new Error('load');const j=await r.json();
+  const d=j.d.map((day,i)=>{const v=j.b[i];return {time:day*86400+TZ,open:v[0],high:v[1],low:v[2],close:v[3],volume:v[4]}});
+  histCache[sym]={d,at:Date.now()};return d}
 async function klines(id,tf,total=2000){
+  if(LONG.includes(tf)){const y=yhOf(id);
+    if(y){try{return agg(await hist(y),tf)}catch(e){if(isYH(id))throw e}}   // ประวัติเต็มจาก Yahoo
+    if(tf==='3M'||(isMT(id)&&tf!=='1d'))return agg(await klines(id,tf==='3M'&&!isMT(id)?'1M':'1d',total),tf==='3M'?'3M':tf)}
+  else if(isYH(id))throw new Error('yhintra');
   if(isMT(id)){
     if(!db||!user)throw new Error('mt5auth');
     const v=(await db.ref(`mt5/bars/${raw(id)}/${tf}`).get()).val();
@@ -632,12 +659,13 @@ function resetView(cell){
   ch.timeScale().scrollToRealTime();
 }
 function openCtx(cell,o,x,y){
-  const m=$('ctxMenu'),it=[['reset','รีเซ็ตมุมมองกราฟ'],['ohlc',cfg.hideOHLC?'แสดงค่า O H L C':'ซ่อนค่า O H L C']];
+  const m=$('ctxMenu'),it=[['reset','รีเซ็ตมุมมองกราฟ'],['ohlc',cfg.hideOHLC?'แสดงค่า O H L C':'ซ่อนค่า O H L C'],['log',(cfg.charts[cell.i].log?'✓ ':'')+'สเกล Log (ลอการิทึม)']];
   if(o)it.push(['del','ลบรูปวาดนี้']);
   if(cell.draws.list().length)it.push(['delAll',`ลบรูปวาดทั้งหมดของ ${nm(cell.s)}`]);
   m.innerHTML=it.map(([k,t])=>`<button data-k="${k}">${esc(t)}</button>`).join('');
   m.querySelectorAll('button').forEach(b=>b.onclick=()=>{m.hidden=true;const k=b.dataset.k;
     if(k==='ohlc'){cfg.hideOHLC=!cfg.hideOHLC;save();applyOHLC()}
+    else if(k==='log'){cfg.charts[cell.i].log=!cfg.charts[cell.i].log;save();cell.applyLog()}
     else if(k==='reset')resetView(cell);else if(k==='del')cell.draws.remove(o.id);else if(k==='delAll'){setSel(null);cell.draws.store([])}});
   closePops();m.hidden=false;m.style.left=Math.min(x,innerWidth-m.offsetWidth-8)+'px';m.style.top=Math.min(y,innerHeight-m.offsetHeight-8)+'px';
 }
@@ -711,13 +739,14 @@ class Cell{
     const id=++this.req;this.closeWS();this.st.textContent='กำลังโหลด…';this.st.hidden=false;this.live=false;this.htf={};
     this.inds.forEach(x=>x.fired.clear());
     this.wm.applyOptions({lines:[{text:nm(this.s)+', '+tfl(this.tf),color:'rgba(120,123,134,.12)',fontSize:56}]});
-    this.lgT.innerHTML='';const b=document.createElement('b');b.textContent=nm(this.s);this.lgT.append(b,` · ${tfl(this.tf)} · ${desc(this.s)}`);
+    this.lgT.innerHTML='';const b=document.createElement('b');b.textContent=nm(this.s);const yl=LONG.includes(this.tf)&&yhOf(this.s)&&!isYH(this.s);this.lgT.append(b,` · ${tfl(this.tf)} · ${yl?'Yahoo · ประวัติเต็ม':desc(this.s)}`);
+    this.chart.timeScale().applyOptions({timeVisible:!LONG.includes(this.tf)});
     this.lines();
     try{const d=await klines(this.s,this.tf);if(id!==this.req)return;
-      this.d=d;this.c.setData(d);this.chart.timeScale().scrollToRealTime();this.st.hidden=true;
+      this.d=d;this.c.setData(d);this.applyLog();if(LONG.includes(this.tf)&&this.tf!=='1d'&&d.length<700)this.chart.timeScale().fitContent();else this.chart.timeScale().scrollToRealTime();this.st.hidden=true;
       await this.ensureHTF(true);if(id!==this.req)return;
       this.calc();this.open();
-    }catch(e){if(id===this.req)this.st.textContent=e.message==='mt5auth'?'กดปุ่ม ซิงก์ ด้านบนเพื่อเข้าสู่ระบบก่อน':e.message==='mt5none'?'ยังไม่มีข้อมูลจาก MT5 ตรวจว่า EA ทำงานอยู่':'โหลดข้อมูลไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองเลือกใหม่'}
+    }catch(e){if(id===this.req)this.st.textContent=e.message==='mt5auth'?'กดปุ่ม ซิงก์ ด้านบนเพื่อเข้าสู่ระบบก่อน':e.message==='mt5none'?'ยังไม่มีข้อมูลจาก MT5 ตรวจว่า EA ทำงานอยู่':e.message==='yhintra'?'สัญลักษณ์นี้มีเฉพาะ D / W / M / 3M':'โหลดข้อมูลไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองเลือกใหม่'}
   }
   idx(t){const d=this.d;let lo=0,hi=d.length-1,r=-1;while(lo<=hi){const m=(lo+hi)>>1;if(d[m].time<=t){r=m;lo=m+1}else hi=m-1}return r}
   lines(){this.hl.forEach(l=>this.c.removePriceLine(l));this.hl=(cfg.hlines[this.s]||[]).map(p=>this.c.createPriceLine({price:p,color:'#2962ff',lineWidth:1,lineStyle:0,axisLabelVisible:true}))}
@@ -781,7 +810,7 @@ class Cell{
           `<tr><td style="color:${T.lab}">${esc(r[0])}</td><td style="color:${r[2]};background:${r[3]};text-align:center">${esc(r[1])}</td><td style="color:${T.dim};text-align:right">${esc(r[4])}</td></tr>`).join('')+'</table>'}).join('');
   }
   open(){
-    if(isMT(this.s)){this.ws=null;return}   // MT5 ticks arrive through mt5Hub()
+    if(isMT(this.s)||this.tf==='3M'||(LONG.includes(this.tf)&&yhOf(this.s))){this.ws=null;return}   // กราฟย้อนหลัง Yahoo อัปเดตวันละครั้ง   // MT5 ticks arrive through mt5Hub()
     let ws;
     if(isBB(this.s)){
       ws=bbSocket(cat(this.s),[`kline.${BBI[this.tf]}.${raw(this.s)}`],j=>j.data.forEach(k=>this.tick({time:k.start/1000+TZ,open:+k.open,high:+k.high,low:+k.low,close:+k.close,volume:+k.volume},k.confirm)));
@@ -810,9 +839,10 @@ class Cell{
     else if(p>=0&&q<0){this.crossAt=this.d[i].time;fire(`${t} ตัดลง EMA${cfg.ind.ema2}`)}
   }
   closeWS(){const w=this.ws;this.ws=null;w?.close()}
+  applyLog(){try{this.chart.priceScale('right').applyOptions({mode:cfg.charts[this.i]?.log?1:0})}catch(e){}}
   mt5tick(p,t){
-    const sec=IND.TFS[this.tf];
-    const bt=Math.floor(t/sec)*sec+TZ,d=this.d,L=d.at(-1);if(!L||bt<L.time)return;
+    const sec=IND.TFS[this.tf],d=this.d,L=d.at(-1);
+    const bt=['1w','1M','3M'].includes(this.tf)?(L?.time??0):Math.floor(t/sec)*sec+TZ;if(!L||bt<L.time)return;   // W/M/3M: อัปเดตแท่งล่าสุด
     if(bt===L.time)this.tick({...L,high:Math.max(L.high,p),low:Math.min(L.low,p),close:p,volume:(L.volume||0)+1},false);
     else this.tick({time:bt,open:p,high:p,low:p,close:p,volume:1},false);
   }
