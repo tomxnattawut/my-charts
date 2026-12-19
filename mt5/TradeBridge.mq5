@@ -7,7 +7,7 @@
 //| คำสั่งอยู่ที่ users/<UID>/cmd ซึ่งเขียนได้เฉพาะบัญชี Google ของคุณ       |
 //+------------------------------------------------------------------+
 #property copyright "My Charts"
-#property version   "2.01"
+#property version   "2.02"
 #property strict
 
 #include <Trade\Trade.mqh>
@@ -60,6 +60,9 @@ bool   g_warned = false;
 string g_done[];                 // id คำสั่งที่ทำไปแล้ว (กันทำซ้ำ)
 int    g_dayCount = 0;
 int    g_day = 0;
+bool   g_quiet = false;
+double g_inst = 0;                // รหัสของตัวที่ทำงานอยู่ (กันติด EA ซ้ำหลายกราฟ)
+#define TB_LOCK "TradeBridge_active"
 
 //+------------------------------------------------------------------+
 int OnInit()
@@ -71,6 +74,11 @@ int OnInit()
    if(na != nb || na <= 0) { Alert("TradeBridge: จำนวน Symbols กับ Names ต้องเท่ากัน"); return INIT_PARAMETERS_INCORRECT; }
    ArrayResize(g_sym, na); ArrayResize(g_name, na);
    for(int i = 0; i < na; i++) { g_sym[i] = RealName(Trim(a[i])); g_name[i] = Trim(b[i]); SymbolSelect(g_sym[i], true); }
+   // ติดได้ตัวเดียวต่อ MT5: ถ้ามีตัวอื่นทำงานอยู่ (อัปเดตภายใน 10 วินาที) ตัวนี้จะไม่ทำงาน กันคำสั่งถูกทำซ้ำ
+   if(GlobalVariableCheck(TB_LOCK) && TimeLocal() - GlobalVariableTime(TB_LOCK) < 10)
+   { Alert("TradeBridge: ติดอยู่แล้วบนกราฟอื่น ใช้ได้ตัวเดียวต่อ MT5 — ตัวนี้ (", _Symbol, ") จะไม่ทำงาน"); return INIT_FAILED; }
+   g_inst = (double)(GetTickCount() % 1000000 + 1);
+   GlobalVariableSet(TB_LOCK, g_inst);
    trade.SetExpertMagicNumber(Magic);
    trade.SetDeviationInPoints(Slippage);
    EventSetMillisecondTimer(MathMax(SendMs, 500));
@@ -81,13 +89,20 @@ int OnInit()
 void OnDeinit(const int reason)
 {
    EventKillTimer();
-   Send("PATCH", "users/" + Uid + "/trade", "{\"off\":true}");
+   if(g_inst > 0 && GlobalVariableCheck(TB_LOCK) && GlobalVariableGet(TB_LOCK) == g_inst)
+   {
+      GlobalVariableDel(TB_LOCK);
+      g_quiet = true;                                    // ตอนปิด MT5 การส่งอาจล้มเหลว (HTTP 1003) ไม่ต้องแจ้ง
+      Send("PATCH", "users/" + Uid + "/trade", "{\"off\":true}");
+   }
 }
 
 void OnTick() {}
 
 void OnTimer()
 {
+   if(GlobalVariableCheck(TB_LOCK) && GlobalVariableGet(TB_LOCK) != g_inst) return;   // มีตัวอื่นรับช่วงแล้ว
+   GlobalVariableSet(TB_LOCK, g_inst);
    if(AllowTrading) ProcessCommands();
    string body = Build();
    uint now = GetTickCount();
@@ -729,7 +744,7 @@ bool Http(string method, string path, string body, string &resp)
       return false;
    }
    resp = CharArrayToString(res, 0, WHOLE_ARRAY, CP_UTF8);
-   if(code >= 300) { Print("TradeBridge: HTTP ", code, " ", resp); return false; }
+   if(code >= 300) { if(!g_quiet) Print("TradeBridge: HTTP ", code, " ", resp); return false; }
    return true;
 }
 bool Send(string method, string path, string body) { string r; return Http(method, path, body, r); }
