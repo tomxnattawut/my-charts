@@ -489,7 +489,8 @@ class Ind{
 /* ---------- เครื่องมือวาด: Fibo Retracement, Long / Short Position (Risk : Reward) ---------- */
 const FIB_LV=[[0,'#787b86'],[0.236,'#f23645'],[0.382,'#ff9800'],[0.5,'#4caf50'],[0.618,'#089981'],[0.786,'#00bcd4'],[1,'#787b86']];
 const DRAW_TOOLS=['fib','long','short'];
-let drawSel=null;   // {cell, id}
+let drawSel=null;
+const TOUCH=matchMedia('(hover:none)').matches;   // {cell, id}
 const newId=()=>Math.random().toString(36).slice(2,9);
 class Drawings{
   constructor(cell){this.cell=cell;this.tmp=null;this.drag=null}
@@ -520,10 +521,10 @@ class Drawings{
       return px>=Math.min(x1,x2)-4&&px<=Math.max(x1,x2)+4&&py>=Math.min(y1,y2)-4&&py<=Math.max(y1,y2)+4}
     const x1=this.x(o.t1),x2=this.x(o.t2),ys=[this.y(o.tp),this.y(o.sl)];
     return px>=x1&&px<=x2&&py>=Math.min(...ys)&&py<=Math.max(...ys)}
-  hit(px,py){
+  hit(px,py,rad=10){
     const L=this.list();
     for(let k=L.length-1;k>=0;k--){const o=L[k];
-      if(drawSel?.id===o.id)for(const [h,hx,hy] of this.handles(o))if(hx!=null&&hy!=null&&Math.hypot(px-hx,py-hy)<10)return {o,h};
+      if(drawSel?.id===o.id)for(const [h,hx,hy] of this.handles(o))if(hx!=null&&hy!=null&&Math.hypot(px-hx,py-hy)<rad)return {o,h};
     }
     for(let k=L.length-1;k>=0;k--){const o=L[k];if(this.inBody(o,px,py))return {o,h:'body'}}
     return null;
@@ -560,7 +561,7 @@ class Drawings{
         lab(`${o.type==='long'?'Long':'Short'}  ${fmtp(o.e)}  ·  R:R ${rr.toFixed(2)}`,ye+(up?off:-off),'rgba(54,58,69,.95)');
       }
       if(sel){ctx.setLineDash([]);for(const [,hx,hy] of this.handles(o)){if(hx==null||hy==null)continue;
-        ctx.fillStyle='#131722';ctx.strokeStyle='#2962ff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(hx,hy,5,0,7);ctx.fill();ctx.stroke()}}
+        ctx.fillStyle='#131722';ctx.strokeStyle='#2962ff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(hx,hy,TOUCH?8:5,0,7);ctx.fill();ctx.stroke()}}
     }
   }
   inMain(py){const el=this.chart.panes()[0]?.getHTMLElement();return !el||py<=el.getBoundingClientRect().height}
@@ -583,9 +584,9 @@ class Drawings{
         }
         return;
       }
-      const h=this.hit(px,py);
+      const h=this.hit(px,py,e.pointerType==='touch'?24:10);
       if(!h){if(drawSel){drawSel=null;cells.forEach(c=>c.draws.req?.())}return}
-      e.stopPropagation();e.preventDefault();drawSel={cell:this.cell,id:h.o.id};lock(true);
+      e.stopPropagation();e.preventDefault();drawSel={cell:this.cell,id:h.o.id};lock(true);this.dragging=true;
       const L=this.list(),o=L.find(x=>x.id===h.o.id),t0=this.tAt(px),p0=this.pAt(py),orig=JSON.parse(JSON.stringify(o));
       const mv=ev=>{const [qx,qy]=this.pt(ev),t=this.tAt(qx),p=this.pAt(qy);if(t==null||p==null)return;const dt=t-t0,dp=p-p0;
         if(o.type==='fib'){
@@ -599,10 +600,15 @@ class Drawings{
           else{o.t1=orig.t1+dt;o.t2=orig.t2+dt;o.e=orig.e+dp;o.tp=orig.tp+dp;o.sl=orig.sl+dp}
         }
         this.refreshAll()};
-      const up=()=>{removeEventListener('pointermove',mv);removeEventListener('pointerup',up);removeEventListener('pointercancel',up);lock(false);this.store(L)};
+      const up=()=>{this.dragging=false;removeEventListener('pointermove',mv);removeEventListener('pointerup',up);removeEventListener('pointercancel',up);lock(false);this.store(L)};
       addEventListener('pointermove',mv);addEventListener('pointerup',up);addEventListener('pointercancel',up);
       this.refreshAll();
     },true);
+    // มือถือ: แตะโดนรูปวาด (หรือกำลังใช้เครื่องมือวาด) ไม่ให้หน้าเว็บเลื่อนหรือกราฟเลื่อนตาม
+    box.addEventListener('touchstart',e=>{const t=e.touches[0];if(!t||!this.cell.d.length)return;
+      const r=box.getBoundingClientRect(),px=t.clientX-r.left,py=t.clientY-r.top;if(!this.inMain(py))return;
+      if(this.dragging||this.tmp||DRAW_TOOLS.includes(tool)||this.hit(px,py,24)){e.preventDefault();e.stopPropagation()}},{passive:false,capture:true});
+    box.addEventListener('touchmove',e=>{if(this.dragging||this.tmp){e.preventDefault();e.stopPropagation()}},{passive:false,capture:true});
     box.addEventListener('pointermove',e=>{
       if(this.tmp){const [px,py]=this.pt(e),t=this.tAt(px),p=this.pAt(py);if(t!=null&&p!=null){this.tmp.b={t,p};this.req()}return}
       if(tool!=='cur'||!this.cell.d.length)return;const [px,py]=this.pt(e);const h=this.inMain(py)&&this.hit(px,py);
