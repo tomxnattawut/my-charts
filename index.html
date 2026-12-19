@@ -288,20 +288,30 @@ async function resolve(){
   if(stk.length)SS('res',res);apply(res);
 }
 function apply(r){if(r.stk.length)STK=r.stk;ETF=r.etf||[];GOLD=r.gold?['bbl:XAUUSDT','bn:PAXGUSDT']:['bn:PAXGUSDT'];MISS=r.miss||[]}
-async function klines(id,tf){
+// โหลดแท่งย้อนหลัง: กราฟหลัก 2,000 แท่ง (ให้ตัวกรอง H1 / VWAP / Dow มีข้อมูลอุ่นเครื่องพอ), TF ใหญ่ 600 แท่ง
+async function klines(id,tf,total=2000){
   if(isMT(id)){
     if(!db||!user)throw new Error('mt5auth');
     const v=(await db.ref(`mt5/bars/${raw(id)}/${tf}`).get()).val();
     if(!v||!v.length)throw new Error('mt5none');
     return v.map(k=>({time:k[0]+TZ,open:k[1],high:k[2],low:k[3],close:k[4],volume:k[5]||0}));
   }
-  if(isBB(id)){const r=await bbJSON(`/v5/market/kline?category=${cat(id)}&symbol=${raw(id)}&interval=${BBI[tf]}&limit=1000`);
-    if(r&&r.list.length)return r.list.map(k=>({time:+k[0]/1000+TZ,open:+k[1],high:+k[2],low:+k[3],close:+k[4],volume:+k[5]})).reverse();
-    throw new Error('load')}
+  let out=[],end=null;
+  if(isBB(id)){
+    while(out.length<total){const lim=Math.min(1000,total-out.length);
+      const r=await bbJSON(`/v5/market/kline?category=${cat(id)}&symbol=${raw(id)}&interval=${BBI[tf]}&limit=${lim}`+(end?`&end=${end}`:''));
+      if(!r||!r.list.length)break;const part=r.list.map(k=>({time:+k[0]/1000+TZ,open:+k[1],high:+k[2],low:+k[3],close:+k[4],volume:+k[5]})).reverse();
+      out=part.concat(out);end=+r.list[r.list.length-1][0]-1;if(r.list.length<lim)break}
+    if(out.length)return out;throw new Error('load')}
   for(const h of REST){
-    try{const r=await fetch(`${h}/api/v3/klines?symbol=${raw(id)}&interval=${tf}&limit=600`);
-      if(r.ok)return (await r.json()).map(k=>({time:k[0]/1000+TZ,open:+k[1],high:+k[2],low:+k[3],close:+k[4],volume:+k[5]}));
+    try{
+      while(out.length<total){const lim=Math.min(1000,total-out.length);
+        const r=await fetch(`${h}/api/v3/klines?symbol=${raw(id)}&interval=${tf}&limit=${lim}`+(end?`&endTime=${end}`:''));
+        if(!r.ok)break;const j=await r.json();if(!j.length)break;
+        out=j.map(k=>({time:k[0]/1000+TZ,open:+k[1],high:+k[2],low:+k[3],close:+k[4],volume:+k[5]})).concat(out);end=j[0][0]-1;if(j.length<lim)break}
+      if(out.length)return out;
     }catch(e){}
+    out=[];end=null;
   }
   throw new Error('load');
 }
@@ -673,7 +683,7 @@ class Cell{
     const want=new Set();for(const x of this.inds)(x.t.needs?.(x.p)||[]).forEach(tf=>{if(IND.TFS[tf]>IND.TFS[this.tf])want.add(tf)});
     let got=0;const s=this.s,tf0=this.tf;
     await Promise.all([...want].map(async tf=>{const h=this.htf[tf];if(!force&&h&&Date.now()-h.at<25000)return;
-      try{const bars=await klines(s,tf);if(this.s===s&&this.tf===tf0){this.htf[tf]={bars,at:Date.now()};got++}}catch(e){}}));
+      try{const bars=await klines(s,tf,600);if(this.s===s&&this.tf===tf0){this.htf[tf]={bars,at:Date.now()};got++}}catch(e){}}));
     return got;
   }
   calc(){
@@ -773,7 +783,7 @@ class Cell{
   }
   tick(b,closed){
     const d=this.d,L=d.at(-1);let nb=false;
-    if(L&&L.time===b.time)d[d.length-1]=b;else if(!L||b.time>L.time){d.push(b);nb=true;if(d.length>1500)d.shift()}else return;
+    if(L&&L.time===b.time)d[d.length-1]=b;else if(!L||b.time>L.time){d.push(b);nb=true;if(d.length>2500)d.shift()}else return;
     this.c.update(b);
     if(!this.hover)this.legend();
     checkPrice(this.s,b.close);

@@ -5,14 +5,14 @@
 //| EA นี้ไม่เปิดหรือปิดออเดอร์ใด ๆ ทั้งสิ้น อ่านราคาอย่างเดียว          |
 //+------------------------------------------------------------------+
 #property copyright "My Charts"
-#property version   "1.01"
+#property version   "1.02"
 #property strict
 
 input string DbUrl      = "https://YOUR-PROJECT-default-rtdb.asia-southeast1.firebasedatabase.app"; // Firebase Realtime Database URL
 input string DbSecret   = "";                 // Database secret (เก็บไว้ในเครื่องนี้เท่านั้น)
 input string Symbols    = "US30m,USTECm";     // ชื่อสัญลักษณ์ใน MT5 คั่นด้วย ,
 input string Names      = "US30,USTEC";       // ชื่อที่จะแสดงในหน้าเว็บ เรียงตรงกับ Symbols
-input int    BarsToSend = 500;                // จำนวนแท่งย้อนหลังต่อ timeframe
+input int    BarsToSend = 2000;               // จำนวนแท่งย้อนหลังต่อ timeframe
 input int    TickMs     = 1000;               // ส่งราคาทุกกี่มิลลิวินาที
 
 string          g_sym[], g_name[];
