@@ -226,6 +226,7 @@ form input,form .go{grid-column:1/-1}
 #tside .tbar .th{flex-basis:100%;color:#c0c0c0;font:12px Arial,sans-serif;padding:0 0 3px}#tside .tbar .th b{color:#fff}
 #tside .tbar .ti{flex-basis:100%;padding:2px 0 0}#tside .tbar input.rk{width:70px}#tside .tbar output{min-width:52px}
 #tside .mgr{position:static;width:auto;max-width:none;margin:4px 8px}#tside .mgr .mb{grid-template-columns:repeat(3,1fr)}
+.cdn{position:absolute;z-index:3;pointer-events:none;color:#fff;font:12px -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;text-align:center;line-height:18px;height:18px;box-sizing:border-box;padding:0 2px}.cdn[hidden]{display:none}
 .mgr .ms{padding:3px 2px 5px}.mgr .mb{display:grid;grid-template-columns:repeat(5,auto);gap:3px}.mgr button{background:#3c3c3c;color:#fff;border:0;padding:3px 4px;font:11px Arial,sans-serif}
 .mgr button.r{background:#b22222}.mgr button.g{background:#2e8b57}.mgr button.br{background:#8b4513}.mgr button.b{background:#4682b4}.mgr button.y{background:#b8860b}
 .mgr .mx{background:#b22222;padding:1px 6px}.mgr .mr{display:flex;justify-content:space-between;align-items:center;font-family:Consolas,monospace;padding:2px;gap:4px}
@@ -806,6 +807,20 @@ function renderMgr(c){let m=c.mgr;if(!c.mgrOn||c.tbar.hidden){if(m)m.hidden=true
     else if(a==='be')sendCmd({a:'beall',s:k},`BE ${k}`);else if(a==='dp')sendCmd({a:'delall',s:k},`ลบ pending ${k}`)});
   m.querySelectorAll('.mr button').forEach(b=>b.onclick=()=>{const p=P.find(x=>String(x.k)===b.dataset.k);if(p&&confirm(`ปิด ${p.b?'BUY':'SELL'} ${k} ${p.v} lot? P/L ${money(p.pl)}`))sendCmd({a:'close',k:String(p.k)},`ปิด ${k}`)})}
 setInterval(()=>{for(const c of cells)if(c.tbar&&!c.tbar.hidden){tbInfo(c,c.tbar)}},500);
+// นับถอยหลังแท่งเทียนปิด (ใต้ป้ายราคาล่าสุดบนแกนราคา แบบ TradingView)
+const CDSEC={'1m':60,'5m':300,'15m':900,'1h':3600,'4h':14400,'1d':86400,'1w':604800};
+function cdFmt(r){const d=Math.floor(r/86400),h=Math.floor(r%86400/3600),m=Math.floor(r%3600/60),x=r%60,p=v=>String(v).padStart(2,'0');
+  return d?`${d}d ${p(h)}:${p(m)}`:h?`${p(h)}:${p(m)}:${p(x)}`:`${p(m)}:${p(x)}`}
+function cdTick(){const now=Date.now()/1000;for(const c of cells){
+  if(!c.cd){const e=c.cd=document.createElement('div');e.className='cdn';c.box.append(e)}
+  const sec=CDSEC[c.tf],b=c.d?.at(-1);if(!sec||!b||cfg.hideCd){c.cd.hidden=true;continue}
+  const off=((b.time%sec)+sec)%sec;let r=Math.ceil(sec-((now-off)%sec+sec)%sec);if(r>=sec)r=0;
+  if(now-b.time>sec*3&&c.tf!=='1w'){c.cd.hidden=true;continue} // ตลาดปิด
+  let y;try{y=c.c.priceToCoordinate(b.close)}catch(e){}let w=0;try{w=c.chart.priceScale('right').width()}catch(e){}
+  if(y==null||!w){c.cd.hidden=true;continue}
+  const up=b.close>=b.open;c.cd.hidden=false;c.cd.textContent=cdFmt(r);
+  c.cd.style.cssText=`right:0;width:${w}px;top:${Math.round(y+10)}px;background:${up?'#089981':'#f23645'}`}}
+setInterval(cdTick,1000);
 setInterval(()=>{for(const c of cells)if(c.mgrOn)renderMgr(c)},1500);
 
 /* ---------- เครื่องมือวาด: Fibo Retracement, Long / Short Position (Risk : Reward) ---------- */
