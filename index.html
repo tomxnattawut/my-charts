@@ -686,7 +686,7 @@ function renderPort(){const box=$('port');if(!box||$('portPane').hidden)return;
     if(a2==='be'&&confirm(`ย้าย SL ของ ${o.s} ไปจุดเข้า ${o.o} ?`))sendCmd({a:'be',k},`BE ${o.s}`);
     if(a2==='del'&&confirm(`ลบ ${o.ty} ${o.s} ${o.v} lot ?`))sendCmd({a:'del',k},`ลบ pending ${o.s}`)});
   const cab=$('closeAllBtn');if(cab)cab.onclick=()=>{const n=(TRADE.pos||[]).length,pl=(TRADE.pos||[]).reduce((s,p)=>s+(+p.pl||0),0);
-    if(confirm(`ปิดทุกออเดอร์ ${n} ไม้? P/L รวม ${money(pl)}`))sendCmd({a:'closeall',f:'all'},'ปิดทุกออเดอร์')};
+    sendCmd({a:'closeall',f:'all'},'ปิดทุกออเดอร์')};
   box.querySelectorAll('tr.cl').forEach(r=>r.onclick=()=>{const n=r.dataset.s,id=MT5.find(x=>raw(x)===n);if(id)setSym(id)})}
 
 /* ---------- ส่งคำสั่งเทรดผ่าน TradeBridge (EA ตรวจซ้ำทุกคำสั่ง) ---------- */
@@ -808,7 +808,7 @@ function renderMgr(c){let m=c.mgr;if(!c.mgrOn||c.tbar.hidden){if(m)m.hidden=true
   m.querySelectorAll('button[data-m]').forEach(b=>b.onclick=()=>{const a=b.dataset.m;
     if(a==='x'){c.mgrOn=false;renderMgr(c);return}
     const nm2={all:'Close ALL',buy:'Close BUY',sell:'Close SELL',profit:'Close PROFIT',loss:'Close LOSS',p50:'Close 50% ของทุกออเดอร์',p80:'Close 80% ของทุกออเดอร์',be:'ย้าย SL ทุกออเดอร์ไป Break Even',dp:'ลบ pending ทั้งหมด'}[a];
-    if(!confirm(`${nm2} ของ ${k} ?`))return;
+    if(!['all','buy','sell','profit','loss'].includes(a)&&!confirm(`${nm2} ของ ${k} ?`))return; // Close All กลุ่มนี้ไม่ต้องยืนยัน
     if(['all','buy','sell','profit','loss'].includes(a))sendCmd({a:'closeall',s:k,f:a},`${nm2} ${k}`);
     else if(a==='p50'||a==='p80')sendCmd({a:'partialall',s:k,pct:a==='p50'?50:80},`${nm2} ${k}`);
     else if(a==='be')sendCmd({a:'beall',s:k},`BE ${k}`);else if(a==='dp')sendCmd({a:'delall',s:k},`ลบ pending ${k}`)});
