@@ -265,7 +265,7 @@ form input,form .go{grid-column:1/-1}
 <div id="toasts"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@5.2.1/dist/lightweight-charts.standalone.production.js"></script>
-<script src="indicators.js?v=20261219w"></script>
+<script src="indicators.js?v=20261221a"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
@@ -663,7 +663,7 @@ class TradeLayer{
       const up=ev=>{removeEventListener('pointermove',mv);removeEventListener('pointerup',up);removeEventListener('pointercancel',up);lock(false);
         const d=this.dragging;this.dragging=null;this.req?.();if(!d||Math.abs(d.y-d.y0)<4)return;
         const p=+D().pAt(d.y).toFixed(TRADE.syms?.[d.o.s]?.dig??5),nmK=d.kind==='e'?'ราคารอเข้า':d.kind.toUpperCase();
-        if(confirm(`แก้ ${nmK} ของ ${d.o.s} #${d.o.k}\nจาก ${d.kind==='e'?d.o.o:d.o[d.kind]} → ${p} ?`))sendCmd({a:'mod',k:String(d.o.k),[d.kind]:p},`แก้ ${nmK} ${d.o.s}`)};
+        sendCmd({a:'mod',k:String(d.o.k),[d.kind]:p},`แก้ ${nmK} ${d.o.s}`)};
       addEventListener('pointermove',mv);addEventListener('pointerup',up);addEventListener('pointercancel',up)},true)}
 }
 function renderPort(){const box=$('port');if(!box||$('portPane').hidden)return;
@@ -789,7 +789,8 @@ function tbSend(c,o){const r=tbCalc(c,o),tb=cfg.tb;if(!r)return;
   const F=v=>{try{return c.c.priceFormatter().format(+v)}catch(e){return v}},a=TRADE.acct;
   const tpTxt=tb.sp>=2?'จากราคาเฉลี่ย RR '+r.rr.toFixed(2):Array.from({length:tb.n},(_,i)=>`TP${i+1} RR ${(r.rr*(i+1)/tb.n).toFixed(2)}`).join(', ');
   const q=`ยืนยันส่งคำสั่ง — ${a.demo?'บัญชีเดโม':'⚠ บัญชีจริง'} (${a.srv})\n\n${r.buy?'BUY':'SELL'} ${r.name}  Lot ≈ ${r.parts.length>1?r.parts.map(v=>v.toFixed(2)).join('+'):r.lot.toFixed(2)}${tb.sp>=2?` (แยก ${tb.sp} ไม้)`:''}\nเข้า: ${tb.m==='mkt'?'ราคาตลาด (≈'+F(r.px)+')':F(o.e)}\nSL: ${F(o.sl)}\nTP: ${tpTxt}\nเสี่ยง ≈ ${money(r.real??r.risk)}\n\nEA จะคำนวณ lot ซ้ำจากราคาจริงตอนส่ง`;
-  if(!confirm(q))return;c.draws.store(c.draws.list());
+  if(Date.now()-(c.lastExec||0)<2500){note('ส่งไปแล้ว รอผลก่อน',false);return}c.lastExec=Date.now(); // กันกดซ้ำ
+  c.draws.store(c.draws.list());
   const dg=r.sp.dig??5;
   sendCmd({a:'open',s:r.name,b:r.buy?1:0,m:tb.m,e:+(+o.e).toFixed(dg),sl:+(+o.sl).toFixed(dg),rr:+r.rr.toFixed(4),n:tb.n,sp:tb.sp,rk:+tb.rk,rm:tb.rm,lot:r.lot,ref:o.id},`${r.buy?'BUY':'SELL'} ${r.name}`)}
 // ---------- หน้าต่าง MANAGE แบบ TM5 ----------

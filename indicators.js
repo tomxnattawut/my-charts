@@ -486,8 +486,8 @@
       if (isM5 && p.alZone && szS) out.signals.push({ i, text: 'เข้า S-ZONE (โซน Sell) — MTF Pullback' });
       if (isM5 && p.alMacd && lmS) out.signals.push({ i, text: 'B: MACD อ่อนแรง รอ PA Buy — MTF Pullback' });
       if (isM5 && p.alMacd && smS) out.signals.push({ i, text: 'S: MACD อ่อนแรง รอ PA Sell — MTF Pullback' });
-      if (p.showState && conf && longZ[i] && !(i && longZ[i - 1])) out.texts.push({ i, p: L[i], text: 'L-ZONE', color: '#fff', bg: '#009688', pos: 'below', sm: 1 });
-      if (p.showState && conf && shortZ[i] && !(i && shortZ[i - 1])) out.texts.push({ i, p: H[i], text: 'S-ZONE', color: '#fff', bg: '#9c27b0', pos: 'above', sm: 1 });
+      if (p.showState && conf && longZ[i] && !(i && longZ[i - 1])) out.texts.push({ i, p: L[i], text: 'L-ZONE', color: '#26a69a', pos: 'below', sm: 1 });
+      if (p.showState && conf && shortZ[i] && !(i && shortZ[i - 1])) out.texts.push({ i, p: H[i], text: 'S-ZONE', color: '#ce93d8', pos: 'above', sm: 1 });
       if (p.showState && conf && mwL[i] && !(i && mwL[i - 1])) out.texts.push({ i, p: L[i], text: 'B', color: '#000', bg: '#00e676', pos: 'below', sm: 1 });
       if (p.showState && conf && mwS[i] && !(i && mwS[i - 1])) out.texts.push({ i, p: H[i], text: 'S', color: '#000', bg: '#ff9800', pos: 'above', sm: 1 });
       if (lEnt[i]) { if (p.showLabels) out.texts.push({ i, p: L[i], text: 'BUY', color: '#fff', bg: '#4caf50', pos: 'below' }); if (p.alEntry) out.signals.push({ i, text: 'BUY (MTF Pullback)' }); }
