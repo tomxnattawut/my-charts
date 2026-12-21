@@ -228,6 +228,17 @@ form input,form .go{grid-column:1/-1}
   #tside .tbar output{line-height:44px}#tside .tbar span{font-size:15px}#tside .tbar .ti{font-size:15px}
   #tside .tbar button.exec{flex:2 1 auto}
   #tside .mgr{font-size:14px}#tside .mgr button{min-height:44px;font-size:15px}}
+@media(hover:none) and (pointer:coarse) and (min-width:861px){ /* iPad / แท็บเล็ต: ปุ่มใหญ่กดง่าย */
+  .wrap{grid-template-columns:48px minmax(0,1fr) 380px}
+  #tside .tbar{gap:8px;padding:8px}#tside .tbar .th{font-size:16px}
+  #tside .tbar button{min-height:46px;font-size:16px;padding:4px 10px;flex:1 1 auto}
+  #tside .tbar input,#tside .tbar select,#tside .tbar output{height:46px;font-size:16px;flex:1 1 60px}
+  #tside .tbar output{line-height:42px}#tside .tbar span{font-size:15px}#tside .tbar .ti{font-size:14px}
+  #tside .tbar button.exec{flex:2 1 auto}
+  #tside .mgr{font-size:14px}#tside .mgr button{min-height:42px;font-size:15px}
+  .port{font-size:14px}.port button{min-height:36px;font-size:14px;padding:4px 10px}
+  .tabs2 button,aside .tabs button{min-height:44px;font-size:15px}
+  #tfs button{min-height:40px;min-width:38px;font-size:15px}}
 #tside .tbar{position:static;max-width:none;margin:6px 8px 2px;border:1px solid #373737;background:#1b1b24;padding:5px;gap:4px}
 #tside .tbar .th{flex-basis:100%;color:#c0c0c0;font:12px Arial,sans-serif;padding:0 0 3px}#tside .tbar .th b{color:#fff}
 #tside .tbar .ti{flex-basis:100%;padding:2px 0 0}#tside .tbar input.rk{width:70px}#tside .tbar output{min-width:52px}
@@ -800,11 +811,11 @@ function renderMgr(c){let m=c.mgr;if(!c.mgrOn||c.tbar.hidden){if(m)m.hidden=true
   const k=tkey(c.s),P=(TRADE.pos||[]).filter(p=>p.s===k),nP=(TRADE.ord||[]).filter(p=>p.s===k).length;
   const lb=P.filter(p=>p.b).reduce((x,p)=>x+p.v,0),ls=P.filter(p=>!p.b).reduce((x,p)=>x+p.v,0),pl=P.reduce((x,p)=>x+(+p.pl||0),0);
   m.hidden=false;
-  m.innerHTML=`<div class="mh"><b>MANAGE - ${esc(k)}</b><button data-m="x" class="mx" aria-label="ปิดหน้าต่าง">x</button></div>
+  const fx=v=>(+v).toFixed(TRADE.syms?.[k]?.dig??2);m.innerHTML=`<div class="mh"><b>MANAGE - ${esc(k)}</b><button data-m="x" class="mx" aria-label="ปิดหน้าต่าง">x</button></div>
     <div class="ms ${pl>=0?'up':'dn'}">B ${lb.toFixed(2)} | S ${ls.toFixed(2)} | Pend ${nP} | P/L ${money(pl)}</div>
     <div class="mb"><button data-m="all" class="r">Close All</button><button data-m="buy">Close Buy</button><button data-m="sell">Close Sell</button><button data-m="profit" class="g">Close Profit</button><button data-m="loss" class="br">Close Loss</button>
     <button data-m="p50" class="b">Close 50%</button><button data-m="p80" class="b">Close 80%</button><button data-m="be" class="y">Break Even</button><button data-m="dp">Del Pending</button></div>
-    ${P.map(p=>`<div class="mr ${+p.pl>=0?'up':'dn'}"><span>${p.b?'BUY ':'SELL'} ${p.v} @${p.o} SL ${p.sl} TP ${p.tp}  ${money(p.pl)}</span><button data-k="${p.k}" class="mx">x</button></div>`).join('')}`;
+        ${P.map(p=>`<div class="mr ${+p.pl>=0?'up':'dn'}"><span>${p.b?'BUY ':'SELL'} ${p.v} @${fx(p.o)} SL ${p.sl?fx(p.sl):'-'} TP ${p.tp?fx(p.tp):'-'}  ${money(p.pl)}</span><button data-k="${p.k}" class="mx">x</button></div>`).join('')}`;
   m.querySelectorAll('button[data-m]').forEach(b=>b.onclick=()=>{const a=b.dataset.m;
     if(a==='x'){c.mgrOn=false;renderMgr(c);return}
     const nm2={all:'Close ALL',buy:'Close BUY',sell:'Close SELL',profit:'Close PROFIT',loss:'Close LOSS',p50:'Close 50% ของทุกออเดอร์',p80:'Close 80% ของทุกออเดอร์',be:'ย้าย SL ทุกออเดอร์ไป Break Even',dp:'ลบ pending ทั้งหมด'}[a];
