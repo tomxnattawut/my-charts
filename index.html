@@ -879,7 +879,7 @@ class Drawings{
     return null;
   }
   draw(ctx,ms){
-    const fmtp=v=>fmt(v),font='11px -apple-system,Segoe UI,sans-serif';
+    const fmtp=v=>fmt(v),fdist=(v,ref)=>(+v).toFixed(Math.max(2,(String(fmt(ref)).split('.')[1]||'').length)),font='11px -apple-system,Segoe UI,sans-serif';
     const all=this.tmp?[...this.list(),this.tmp]:this.list();
     for(const o of all){
       const sel=drawSel?.id===o.id&&drawSel.cell===this.cell;
@@ -905,8 +905,8 @@ class Drawings{
           ctx.fillStyle=bg;ctx.beginPath();ctx.roundRect?ctx.roundRect(bx,y-9,tw,18,3):ctx.rect(bx,y-9,tw,18);ctx.fill();
           ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(txt,bx+tw/2,y)};
         const up=yt<ye,off=13;
-        lab(`Target: ${fmtp(o.tp)} (${pc(o.tp)}%) ${fmtp(Math.abs(o.tp-o.e))}`,yt+(up?-off:off),'#089981');
-        lab(`Stop: ${fmtp(o.sl)} (${pc(o.sl)}%) ${fmtp(Math.abs(o.e-o.sl))}`,ys+(up?off:-off),'#f23645');
+        lab(`Target: ${fmtp(o.tp)} (${pc(o.tp)}%) ${fdist(Math.abs(o.tp-o.e),o.e)}`,yt+(up?-off:off),'#089981');
+        lab(`Stop: ${fmtp(o.sl)} (${pc(o.sl)}%) ${fdist(Math.abs(o.e-o.sl),o.e)}`,ys+(up?off:-off),'#f23645');
         lab(`${o.type==='long'?'Long':'Short'}  ${fmtp(o.e)}  ·  R:R ${rr.toFixed(2)}`,ye+(up?off:-off),'rgba(54,58,69,.95)');
       }
       if(sel){ctx.setLineDash([]);for(const [,hx,hy] of this.handles(o)){if(hx==null||hy==null)continue;
