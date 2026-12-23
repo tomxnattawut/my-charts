@@ -662,20 +662,30 @@ class TradeLayer{
     return best}
   bind(){const box=this.cell.box,ch=this.cell.chart,D=()=>this.cell.draws,lock=on=>ch.applyOptions({handleScroll:!on,handleScale:!on});
     const pt=e=>{const r=box.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top]};
+    // มือถือ: เส้น SL/TP/ราคารอเข้า ต้องกดค้าง ~0.5 วิ (สั่นเบา ๆ) ถึงจะลากได้ — ปัดผ่านเฉย ๆ = เลื่อนกราฟตามปกติ
     box.addEventListener('touchstart',e=>{const t=e.touches[0];if(!t||!canTrade())return;const r=box.getBoundingClientRect();
-      if(this.hitAt(t.clientX-r.left,t.clientY-r.top,true)){e.preventDefault()}},{passive:false,capture:true});
-    box.addEventListener('pointerdown',e=>{if(e.button!==0||DRAW_TOOLS.includes(tool))return;const [px,py]=pt(e),h=this.hitAt(px,py,e.pointerType==='touch');if(!h)return;
+      const h=this.hitAt(t.clientX-r.left,t.clientY-r.top,true);if(h&&(h.kind==='menu'||h.kind==='x'))e.preventDefault()},{passive:false,capture:true});
+    box.addEventListener('touchmove',e=>{if(this.dragging)e.preventDefault()},{passive:false,capture:true});
+    box.addEventListener('pointerdown',e=>{if(e.button!==0||DRAW_TOOLS.includes(tool))return;const touch=e.pointerType==='touch';const [px,py]=pt(e),h=this.hitAt(px,py,touch);if(!h)return;
+      if(touch&&h.kind!=='menu'&&h.kind!=='x'){
+        const x0=e.clientX,y0=e.clientY;let tm=setTimeout(()=>{tm=null;off();try{navigator.vibrate?.(30)}catch(_){}startDrag(h,py)},500);
+        const mv0=ev=>{if(Math.hypot(ev.clientX-x0,ev.clientY-y0)>8){clearTimeout(tm);tm=null;off()}};
+        const up0=()=>{if(tm){clearTimeout(tm);tm=null}off()};
+        const off=()=>{removeEventListener('pointermove',mv0);removeEventListener('pointerup',up0);removeEventListener('pointercancel',up0)};
+        addEventListener('pointermove',mv0);addEventListener('pointerup',up0);addEventListener('pointercancel',up0);return}
       e.stopImmediatePropagation();e.preventDefault();
       if(h.kind==='menu'){orderMenu(h.o,e.clientX,e.clientY);return}
       if(h.kind==='x'){const o=h.o;if(o.ty){confirm(`ลบ ${o.ty} ${o.s} ${o.v} lot @ ${o.o} ?`)&&sendCmd({a:'del',k:String(o.k)},`ลบ pending ${o.s}`)}
         else confirm(`ปิดออเดอร์ ${o.b?'BUY':'SELL'} ${o.s} ${o.v} lot ทั้งหมด?\nP/L ตอนนี้ ${money(o.pl)}`)&&sendCmd({a:'close',k:String(o.k)},`ปิด ${o.s}`);return}
+      startDrag(h,py)},true);
+    const startDrag=(h,py)=>{
       this.dragging={kind:h.kind,o:h.o,y:py,y0:py};lock(true);this.req?.();
       const mv=ev=>{this.dragging.y=pt(ev)[1];this.req?.()};
       const up=ev=>{removeEventListener('pointermove',mv);removeEventListener('pointerup',up);removeEventListener('pointercancel',up);lock(false);
         const d=this.dragging;this.dragging=null;this.req?.();if(!d||Math.abs(d.y-d.y0)<4)return;
         const p=+D().pAt(d.y).toFixed(TRADE.syms?.[d.o.s]?.dig??5),nmK=d.kind==='e'?'ราคารอเข้า':d.kind.toUpperCase();
         sendCmd({a:'mod',k:String(d.o.k),[d.kind]:p},`แก้ ${nmK} ${d.o.s}`)};
-      addEventListener('pointermove',mv);addEventListener('pointerup',up);addEventListener('pointercancel',up)},true)}
+      addEventListener('pointermove',mv);addEventListener('pointerup',up);addEventListener('pointercancel',up)}}
 }
 function renderPort(){const box=$('port');if(!box||$('portPane').hidden)return;
   if(!user){box.innerHTML='<div class="port"><p class="pst">เข้าสู่ระบบ (ปุ่ม ซิงก์) ก่อน แล้วติดตั้ง EA TradeBridge บน MT5</p></div>';return}
@@ -1401,7 +1411,7 @@ function startSync(){
 }
 function tradeHub(){db.ref('users/'+user.uid+'/trade').on('value',s=>{TRADE=s.val();renderPort();cells.forEach(c=>c.trades?.req?.());updTbar()});resHub()}
 setInterval(()=>{renderPort();cells.forEach(c=>c.trades?.req?.())},15000);
-if(location.protocol==='file:')window.__dbg={trade:v=>{TRADE=v;renderPort();cells.forEach(c=>c.trades?.req?.());updTbar()},login:()=>{user={uid:'test'}},sent:[],fakeDb:()=>{db={ref:p=>({push:()=>({key:'k'+Date.now(),set:o=>{window.__dbg.sent.push({p,o});return Promise.resolve()}})})};window.firebase=window.firebase||{};firebase.database=firebase.database||{};firebase.database.ServerValue={TIMESTAMP:'ts'}}};   // ใช้ทดสอบในเครื่องเท่านั้น
+if(location.protocol==='file:')window.__dbg={y:(p,i=0)=>cells[i].c.priceToCoordinate(p)+cells[i].box.getBoundingClientRect().top,trade:v=>{TRADE=v;renderPort();cells.forEach(c=>c.trades?.req?.());updTbar()},login:()=>{user={uid:'test'}},sent:[],fakeDb:()=>{db={ref:p=>({push:()=>({key:'k'+Date.now(),set:o=>{window.__dbg.sent.push({p,o});return Promise.resolve()}})})};window.firebase=window.firebase||{};firebase.database=firebase.database||{};firebase.database.ServerValue={TIMESTAMP:'ts'}}};   // ใช้ทดสอบในเครื่องเท่านั้น
 function mt5Hub(){
   db.ref('mt5/list').on('value',s=>{MT5=(s.val()||[]).map(x=>'mt5:'+x);lists();cells.forEach(c=>isMT(c.s)&&!c.d.length&&c.load())});
   db.ref('mt5/hb').on('value',s=>{mt5Hb=+s.val()||0;cloudUI()});
