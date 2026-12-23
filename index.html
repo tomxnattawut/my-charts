@@ -818,7 +818,7 @@ function renderMgr(c){let m=c.mgr;if(!c.mgrOn||c.tbar.hidden){if(m)m.hidden=true
         ${P.map(p=>`<div class="mr ${+p.pl>=0?'up':'dn'}"><span>${p.b?'BUY ':'SELL'} ${p.v} @${fx(p.o)} SL ${p.sl?fx(p.sl):'-'} TP ${p.tp?fx(p.tp):'-'}  ${money(p.pl)}</span><button data-k="${p.k}" class="mx">x</button></div>`).join('')}`;
   m.querySelectorAll('button[data-m]').forEach(b=>b.onclick=()=>{const a=b.dataset.m;
     if(a==='x'){c.mgrOn=false;renderMgr(c);return}
-    const nm2={all:'Close ALL',buy:'Close BUY',sell:'Close SELL',profit:'Close PROFIT',loss:'Close LOSS',p50:'Close 50% ของทุกออเดอร์',p80:'Close 80% ของทุกออเดอร์',be:'ย้าย SL ทุกออเดอร์ไป Break Even',dp:'ลบ pending ทั้งหมด'}[a];
+    const nm2={all:'Close ALL',buy:'Close BUY',sell:'Close SELL',profit:'Close PROFIT',loss:'Close LOSS',p50:'Close 50% ของทุกออเดอร์',p80:'Close 80% ของทุกออเดอร์',be:'Break Even (ไม้เดียว = จุดเข้า, หลายไม้ = ราคาเฉลี่ย)',dp:'ลบ pending ทั้งหมด'}[a];
     if(!['all','buy','sell','profit','loss'].includes(a)&&!confirm(`${nm2} ของ ${k} ?`))return; // Close All กลุ่มนี้ไม่ต้องยืนยัน
     if(['all','buy','sell','profit','loss'].includes(a))sendCmd({a:'closeall',s:k,f:a},`${nm2} ${k}`);
     else if(a==='p50'||a==='p80')sendCmd({a:'partialall',s:k,pct:a==='p50'?50:80},`${nm2} ${k}`);

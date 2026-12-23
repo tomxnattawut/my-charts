@@ -7,7 +7,7 @@
 //| คำสั่งอยู่ที่ users/<UID>/cmd ซึ่งเขียนได้เฉพาะบัญชี Google ของคุณ       |
 //+------------------------------------------------------------------+
 #property copyright "My Charts"
-#property version   "2.04"
+#property version   "2.05"
 #property strict
 
 #include <Trade\Trade.mqh>
@@ -718,6 +718,49 @@ bool DoCloseAll(string name, string f, string &msg)
    return ok == ArraySize(tks);
 }
 
+// Break Even ของทั้งสัญลักษณ์: ฝั่งไหนมีไม้เดียว = BE ที่จุดเข้าของไม้นั้น
+// ฝั่งไหนมี 2 ไม้ขึ้นไป = ย้าย SL ทุกไม้ไปที่ราคาเฉลี่ย (ถ่วงตาม lot) + BeExtra
+bool DoBEAvg(ulong &tks[], string name, string &msg)
+{
+   int ok = 0, tot = 0; string out = "";
+   for(int side = 0; side < 2; side++)
+   {
+      bool buy = (side == 0);
+      ulong g[]; double sv = 0, svp = 0; string sym = "";
+      for(int i = 0; i < ArraySize(tks); i++)
+      {
+         if(!PositionSelectByTicket(tks[i])) continue;
+         if((PositionGetInteger(POSITION_TYPE) == POSITION_TYPE_BUY) != buy) continue;
+         double v = PositionGetDouble(POSITION_VOLUME);
+         sv += v; svp += v * PositionGetDouble(POSITION_PRICE_OPEN); sym = PositionGetString(POSITION_SYMBOL);
+         int n = ArraySize(g); ArrayResize(g, n + 1); g[n] = tks[i];
+      }
+      int n = ArraySize(g); if(n == 0) continue;
+      tot += n;
+      string m1 = "";
+      if(n == 1) { if(DoBE(g[0], m1)) ok++; out += (out != "" ? " · " : "") + m1; continue; }
+      double pt = SymbolInfoDouble(sym, SYMBOL_POINT), minD = SymbolInfoInteger(sym, SYMBOL_TRADE_STOPS_LEVEL) * pt;
+      int dg = (int)SymbolInfoInteger(sym, SYMBOL_DIGITS);
+      double avg = svp / sv, be = NormP(sym, buy ? avg + BeExtra * pt : avg - BeExtra * pt);
+      double cur = buy ? SymbolInfoDouble(sym, SYMBOL_BID) : SymbolInfoDouble(sym, SYMBOL_ASK);
+      string sd = buy ? "BUY" : "SELL";
+      if(buy ? (cur - be < minD) : (be - cur < minD))
+      { out += (out != "" ? " · " : "") + sd + " " + IntegerToString(n) + " ไม้: ราคายังไม่พ้นจุดเฉลี่ย " + D(avg, dg); continue; }
+      int k = 0;
+      for(int i = 0; i < n; i++)
+      {
+         if(!PositionSelectByTicket(g[i])) continue;
+         double sl = PositionGetDouble(POSITION_SL), tp = PositionGetDouble(POSITION_TP);
+         if(buy ? (sl >= be) : (sl > 0 && sl <= be)) { k++; continue; }   // SL ดีกว่าจุดเฉลี่ยอยู่แล้ว
+         if(trade.PositionModify(g[i], be, tp)) k++;
+      }
+      ok += k;
+      out += (out != "" ? " · " : "") + sd + " " + IntegerToString(n) + " ไม้ → SL เฉลี่ย " + D(be, dg) + " (" + IntegerToString(k) + "/" + IntegerToString(n) + ")";
+   }
+   msg = "Break Even " + name + ": " + out;
+   return ok > 0;
+}
+
 // ปุ่ม Close 50% / 80%, Break Even, Del Pending ของทั้งสัญลักษณ์ (แบบหน้าต่าง Manage ของ TM5)
 bool DoAll(string a, string name, double pct, string &msg)
 {
@@ -736,6 +779,7 @@ bool DoAll(string a, string name, double pct, string &msg)
    for(int i = PositionsTotal() - 1; i >= 0; i--)
    { ulong t = PositionGetTicket(i); if(t == 0 || !Same(PositionGetString(POSITION_SYMBOL), only)) continue; int n = ArraySize(tks); ArrayResize(tks, n + 1); tks[n] = t; }
    if(ArraySize(tks) == 0) { msg = "ไม่มีออเดอร์ " + name; return false; }
+   if(a == "beall") return DoBEAvg(tks, name, msg);
    int ok = 0;
    string m1 = "";
    for(int i = 0; i < ArraySize(tks); i++)
