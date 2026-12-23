@@ -687,7 +687,7 @@ function renderPort(){const box=$('port');if(!box||$('portPane').hidden)return;
     <table><thead><tr><th>สัญลักษณ์</th><th>ฝั่ง</th><th class="r">Lot</th><th class="r">P/L</th></tr></thead><tbody>`;
   const ct=canTrade();
   for(const p of TRADE.pos||[])h+=`<tr class="cl" data-s="${esc(p.s)}"><td>${esc(p.s)}</td><td class="${p.b?'up':'dn'}">${p.b?'BUY':'SELL'}</td><td class="r">${p.v}</td><td class="r ${cls(p.pl)}">${money(p.pl)}${ct?`<div class="acts"><button data-a="close" data-k="${p.k}" title="ปิดทั้งหมด">ปิด</button><button data-a="half" data-k="${p.k}" title="ปิด 50%">½</button><button data-a="be" data-k="${p.k}" title="ย้าย SL ไป BE">BE</button></div>`:''}</td></tr>`;
-  for(const o of TRADE.ord||[])h+=`<tr class="cl" data-s="${esc(o.s)}"><td>${esc(o.s)}</td><td>${esc(o.ty)}</td><td class="r">${o.v}</td><td class="r">@ ${o.o}${ct?`<div class="acts"><button data-a="del" data-k="${o.k}">ลบ</button></div>`:''}</td></tr>`;
+  for(const o of TRADE.ord||[])h+=`<tr class="cl" data-s="${esc(o.s)}"><td>${esc(o.s)}</td><td>${esc(o.ty)}</td><td class="r">${o.v}</td><td class="r">@ ${(+o.o).toFixed(TRADE.syms?.[o.s]?.dig??2)}${ct?`<div class="acts"><button data-a="del" data-k="${o.k}">ลบ</button></div>`:''}</td></tr>`;
   if(!(TRADE.pos||[]).length&&!(TRADE.ord||[]).length)h+='<tr><td colspan="4" class="pst">ไม่มีออเดอร์เปิดอยู่</td></tr>';
   box.innerHTML=h+'</tbody></table>'+(ct?`<p class="pst">รับคำสั่งจากเว็บ: เปิด · ส่งได้อีก ${a.left??'–'} คำสั่งวันนี้ · MaxLot ${a.maxLot}${(TRADE.pos||[]).length?' <button id="closeAllBtn">ปิดทุกออเดอร์</button>':''}<br>แถบเทรดด้านบนใช้กับกราฟที่เลือกอยู่ (คลิกกราฟเพื่อเปลี่ยน)</p>`:
     `<p class="pst">${a.allow?'EA เปิดรับคำสั่งแล้ว แต่ปุ่ม Algo Trading ใน MT5 ปิดอยู่':'อ่านอย่างเดียว · เปิดรับคำสั่งจากเว็บได้ที่ AllowTrading ในหน้าตั้งค่า EA TradeBridge'}</p>`)+'</div>';
@@ -912,13 +912,14 @@ class Drawings{
         ctx.fillStyle='rgba(242,54,69,.22)';ctx.fillRect(x1,Math.min(ye,ys),w,Math.abs(ys-ye));
         ctx.strokeStyle='#787b86';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x1,ye);ctx.lineTo(x2,ye);ctx.stroke();
         const risk=Math.abs(o.e-o.sl),rew=Math.abs(o.tp-o.e),rr=risk>0?rew/risk:0,pc=v=>(Math.abs(v-o.e)/o.e*100).toFixed(2);
-        const lab=(txt,y,bg)=>{ctx.font='600 11px -apple-system,Segoe UI,sans-serif';const tw=ctx.measureText(txt).width+12,bx=Math.max(2,Math.min((x1+x2)/2-tw/2,(ms?.width||1e9)-tw-2));
+        const lab=(txt,y,bg)=>{ctx.font='600 11px -apple-system,Segoe UI,sans-serif';const tw=ctx.measureText(txt).width+12,bx=Math.max(2,Math.min(x2+6,(ms?.width||1e9)-tw-2)); // ป้ายอยู่ขวาของกล่อง ไม่บังแท่งเทียน
           ctx.fillStyle=bg;ctx.beginPath();ctx.roundRect?ctx.roundRect(bx,y-9,tw,18,3):ctx.rect(bx,y-9,tw,18);ctx.fill();
           ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(txt,bx+tw/2,y)};
         const up=yt<ye,off=13;
-        lab(`Target: ${fmtp(o.tp)} (${pc(o.tp)}%) ${fdist(Math.abs(o.tp-o.e),o.e)}`,yt+(up?-off:off),'#089981');
-        lab(`Stop: ${fmtp(o.sl)} (${pc(o.sl)}%) ${fdist(Math.abs(o.e-o.sl),o.e)}`,ys+(up?off:-off),'#f23645');
-        lab(`${o.type==='long'?'Long':'Short'}  ${fmtp(o.e)}  ·  R:R ${rr.toFixed(2)}`,ye+(up?off:-off),'rgba(54,58,69,.95)');
+        const gap=Math.min(Math.abs(yt-ye),Math.abs(ys-ye)),sh=gap<20?(20-gap):0; // กันป้ายซ้อนกันถ้ากล่องเตี้ย
+        lab(`TP ${fmtp(o.tp)} · ${fdist(Math.abs(o.tp-o.e),o.e)}`,yt+(up?-sh:sh),'#089981');
+        lab(`SL ${fmtp(o.sl)} · ${fdist(Math.abs(o.e-o.sl),o.e)}`,ys+(up?sh:-sh),'#f23645');
+        lab(`${o.type==='long'?'Long':'Short'}  ${fmtp(o.e)} · RR ${rr.toFixed(2)}`,ye,'rgba(54,58,69,.95)');
       }
       if(sel){ctx.setLineDash([]);for(const [,hx,hy] of this.handles(o)){if(hx==null||hy==null)continue;
         ctx.fillStyle='#131722';ctx.strokeStyle='#2962ff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(hx,hy,TOUCH?8:5,0,7);ctx.fill();ctx.stroke()}}
