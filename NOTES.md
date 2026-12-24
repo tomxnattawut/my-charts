@@ -35,7 +35,7 @@ EA inputs ที่ผู้ใช้ตั้ง: Symbols US30,USTEC · MaxLot 
 
 ## ส่วนสำคัญใน index.html (ค้นด้วยชื่อ)
 - `cells`, `act` (กราฟที่เลือก), `cfg` (เลย์เอาต์/ค่า), `sessionStorage tc_cur` (แต่ละแท็บเบราว์เซอร์เลย์เอาต์ของตัวเอง)
-- `TradeLayer` (เส้นออเดอร์ + ลาก), `Drawings` (Fibo, Long/Short — RR ล็อกตาม `cfg.tb.rr` เริ่ม 1.5)
+- `TradeLayer` (เส้นออเดอร์ + ลาก; ≥2 ไม้ฝั่งเดียวกัน = เส้น AVG รวม · BE trigger จากเฉลี่ยเฉพาะกลุ่ม split `TM5S|gid` เหมือน TM5, ไม้แยกกันแสดง BE ทีละไม้; ระยะเป็น point แบบ TM5), `Drawings` (Fibo, Long/Short — RR ล็อกตาม `cfg.tb.rr` เริ่ม 1.5)
 - แถบเทรด: `updTbar`, `tbCalc`, `tbSend`, `renderMgr` (MANAGE), `renderPort` (แท็บพอร์ต), `#tside`
   คอม/iPad = อยู่บนสุดของแท็บพอร์ต · มือถือ (≤860px) = bottom sheet ครึ่งจอจากปุ่ม "เทรด"
 - `cdTick` นับถอยหลังปิดแท่ง, `WaveLayer`, `yhQuotes`, เทมเพลตอินดิเคเตอร์ `TPL`

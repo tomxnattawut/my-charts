@@ -651,7 +651,10 @@ class TradeLayer{
       const same=f=>g.every(x=>Math.abs((+x[f]||0)-(+g[0][f]||0))<1e-9);
       const sl=same('sl')?+g[0].sl:0,tp=same('tp')?+g[0].tp:0;
       const m=g.find(x=>x.be>0&&x.sl>0&&x.o!==x.sl),rr=m?Math.abs(m.be-m.o)/Math.abs(m.o-m.sl):0.7;
-      const be=sl>0&&(b?sl<avg:sl>avg)?avg+(b?1:-1)*rr*Math.abs(avg-sl):0;
+      // แบบ TM5: กลุ่ม split (comment TM5S|gid) → BE จากราคาเฉลี่ย · ไม้ที่เปิดแยกกัน → TM5 ทำ BE ทีละไม้ที่จุดเข้าของตัวเอง
+      const gid=x=>(String(x.c||'').match(/^TM5S\|([^|]+)/)||[])[1],split=!!gid(g[0])&&g.every(x=>gid(x)===gid(g[0]));
+      const be=split&&sl>0&&(b?sl<avg:sl>avg)?avg+(b?1:-1)*rr*Math.abs(avg-sl):0;
+      if(!split)g.forEach(x=>{if(x.be>0)extra.push({o:x,kd:'be',p:x.be})});
       items=items.filter(x=>!g.includes(x));
       items.push({grp:1,pos:1,b,s:k,v:+v.toFixed(2),o:avg,sl,tp,pl:sum('pl'),slm:sum('slm'),tpm:sum('tpm'),be,rr,n:g.length,tks:g.map(x=>x.k),k:'g'+b});
       if(!sl)g.forEach(x=>{if(x.sl>0)extra.push({o:x,kd:'sl',p:x.sl})});if(!tp)g.forEach(x=>{if(x.tp>0)extra.push({o:x,kd:'tp',p:x.tp})})}
@@ -661,16 +664,18 @@ class TradeLayer{
     const drag=this.dragging;
     for(const o of items){
       const side=o.b?'BUY':'SELL';
-      const lab=o.grp?line(o.o,'#ffffff',[],`AVG ${side} ${o.n} ไม้ ${o.v} lot · P/L ${money(o.pl)}${canTrade()?'  ⋯':''}`,true):o.pos?line(o.o,'#b2b5be',[],`${side} ${o.v} · P/L ${money(o.pl)}${canTrade()?'  ⋯':''}`,true):line(o.o,'#b2b5be',[4,3],`${o.ty} ${o.v} @ ${F(o.o)}${canTrade()?'  ⋯':''}`,true);
+      const lab=o.grp?line(o.o,+o.pl>=0?'#7CFC00':'#ff6347',[],`AVG ${side} ${o.n} ไม้ ${o.v} lot · P/L ${money(o.pl)}${canTrade()?'  ⋯':''}`,true):o.pos?line(o.o,'#b2b5be',[],`${side} ${o.v} · P/L ${money(o.pl)}${canTrade()?'  ⋯':''}`,true):line(o.o,'#b2b5be',[4,3],`${o.ty} ${o.v} @ ${F(o.o)}${canTrade()?'  ⋯':''}`,true);
       if(lab){this.hits.push({kind:'menu',o,r:lab});
         if(canTrade()){const bx=lab[0]-22,by=lab[1];ctx.fillStyle='#ef5350';ctx.fillRect(bx,by,18,14);ctx.fillStyle='#fff';ctx.textAlign='center';ctx.fillText('✕',bx+9,by+2);ctx.textAlign='right';
           this.hits.push({kind:'x',o,r:[bx,by,bx+18,by+14]})}}
       for(const [kd,p] of [['sl',o.sl],['tp',o.tp],...(o.pos?[]:[['e',o.o]])])if(p>0){const y=D.y(p);if(y!=null)this.hits.push({kind:kd,o,y})}
       const risk=o.sl>0?Math.abs(o.o-o.sl):0;
-      if(o.sl>0){const be=o.b?o.sl>=o.o:o.sl<=o.o;line(o.sl,'#ef5350',[],`SL${be?' (BE)':''} ${F(o.sl)} · ${money(o.slm)}`)}
-      if(o.tp>0)line(o.tp,'#26a69a',[],`TP ${F(o.tp)}${risk?` (RR ${(Math.abs(o.tp-o.o)/risk).toFixed(2)})`:''} · ${money(o.tpm)}`);
+      const pts=d=>Math.round(d*Math.pow(10,TRADE.syms?.[k]?.dig??2))+'p';  // ระยะเป็น point แบบ TM5
+      if(o.sl>0){const be=o.b?o.sl>=o.o:o.sl<=o.o;line(o.sl,'#ef5350',[],`SL${be?' (BE)':''} ${F(o.sl)} · ${pts(Math.abs(o.o-o.sl))} · ${money(o.slm)}`)}
+      if(o.tp>0)line(o.tp,'#26a69a',[],`TP ${F(o.tp)} · ${pts(Math.abs(o.tp-o.o))}${risk?` (RR ${(Math.abs(o.tp-o.o)/risk).toFixed(2)})`:''} · ${money(o.tpm)}`);
       if(o.pos&&o.be>0)line(o.be,'#f5c518',[6,4],o.grp?`BE trigger (${o.rr.toFixed(2)}R) → SL ไปจุดเฉลี่ย`:'BE trigger → SL ไปจุดเข้า')}
-    for(const x of extra){const y=D.y(x.p);if(y!=null)this.hits.push({kind:x.kd,o:x.o,y});
+    for(const x of extra){if(x.kd==='be'){line(x.p,'#f5c518',[6,4],`BE trigger ไม้ ${x.o.v} → SL ไปจุดเข้า`);continue}
+      const y=D.y(x.p);if(y!=null)this.hits.push({kind:x.kd,o:x.o,y});
       x.kd==='sl'?line(x.p,'#ef5350',[],`SL ${F(x.p)} · ${money(x.o.slm)}`):line(x.p,'#26a69a',[],`TP ${F(x.p)} · ${money(x.o.tpm)}`)}
     if(drag&&drag.y!=null){const p=D.pAt(drag.y);line(p,'#2962ff',[2,2],`ย้าย ${drag.kind==='e'?'ราคารอเข้า':drag.kind.toUpperCase()} → ${F(p)} (ปล่อยเพื่อยืนยัน)`)}
     ctx.restore()}
