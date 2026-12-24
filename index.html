@@ -643,14 +643,25 @@ class TradeLayer{
   updateAllViews(){}
   paneViews(){return [{zOrder:()=>'top',renderer:()=>({draw:t=>t.useMediaCoordinateSpace(({context,mediaSize})=>{try{this.draw(context,mediaSize)}catch(e){}})})}]}
   draw(ctx,sz){this.hits=[];if(!tradeOn()||cfg.hideTrades||!this.cell.d.length)return;const k=tkey(this.cell.s),D=this.cell.draws,W=sz.width,F=v=>{try{return this.cell.c.priceFormatter().format(+v)}catch(e){return v}};
-    const items=[...(TRADE.pos||[]).filter(p=>p.s===k).map(p=>({...p,pos:1})),...(TRADE.ord||[]).filter(p=>p.s===k)];if(!items.length)return;
+    let items=[...(TRADE.pos||[]).filter(p=>p.s===k).map(p=>({...p,pos:1})),...(TRADE.ord||[]).filter(p=>p.s===k)];if(!items.length)return;
+    // ฝั่งเดียวกันมี 2 ไม้ขึ้นไป → รวมเป็นเส้น AVG เส้นเดียวแบบ TM5 (SL/TP รวม ถ้าทุกไม้ใช้ราคาเดียวกัน)
+    const extra=[];
+    for(const b of [1,0]){const g=items.filter(x=>x.pos&&!!x.b===!!b);if(g.length<2)continue;
+      const v=g.reduce((a,x)=>a+(+x.v),0),avg=g.reduce((a,x)=>a+x.v*x.o,0)/v,sum=f=>g.reduce((a,x)=>a+(+x[f]||0),0);
+      const same=f=>g.every(x=>Math.abs((+x[f]||0)-(+g[0][f]||0))<1e-9);
+      const sl=same('sl')?+g[0].sl:0,tp=same('tp')?+g[0].tp:0;
+      const m=g.find(x=>x.be>0&&x.sl>0&&x.o!==x.sl),rr=m?Math.abs(m.be-m.o)/Math.abs(m.o-m.sl):0.7;
+      const be=sl>0&&(b?sl<avg:sl>avg)?avg+(b?1:-1)*rr*Math.abs(avg-sl):0;
+      items=items.filter(x=>!g.includes(x));
+      items.push({grp:1,pos:1,b,s:k,v:+v.toFixed(2),o:avg,sl,tp,pl:sum('pl'),slm:sum('slm'),tpm:sum('tpm'),be,rr,n:g.length,tks:g.map(x=>x.k),k:'g'+b});
+      if(!sl)g.forEach(x=>{if(x.sl>0)extra.push({o:x,kd:'sl',p:x.sl})});if(!tp)g.forEach(x=>{if(x.tp>0)extra.push({o:x,kd:'tp',p:x.tp})})}
     ctx.save();ctx.font='11px -apple-system,Segoe UI,sans-serif';ctx.textAlign='right';
     const line=(p,col,dash,txt,below)=>{const y=D.y(p);if(y==null)return;ctx.strokeStyle=col;ctx.lineWidth=1;ctx.setLineDash(dash);ctx.beginPath();ctx.moveTo(0,Math.round(y)+.5);ctx.lineTo(W,Math.round(y)+.5);ctx.stroke();ctx.setLineDash([]);
       if(txt){const w=ctx.measureText(txt).width+10,x=W-8,ty=below?y+2:y-16;ctx.fillStyle='rgba(19,23,34,.85)';ctx.fillRect(x-w+2,ty,w,14);ctx.fillStyle=col;ctx.textBaseline='top';ctx.fillText(txt,x-3,ty+2);return [x-w+2,ty,x+2,ty+14]}};
     const drag=this.dragging;
     for(const o of items){
       const side=o.b?'BUY':'SELL';
-      const lab=o.pos?line(o.o,'#b2b5be',[],`${side} ${o.v} · P/L ${money(o.pl)}${canTrade()?'  ⋯':''}`,true):line(o.o,'#b2b5be',[4,3],`${o.ty} ${o.v} @ ${F(o.o)}${canTrade()?'  ⋯':''}`,true);
+      const lab=o.grp?line(o.o,'#ffffff',[],`AVG ${side} ${o.n} ไม้ ${o.v} lot · P/L ${money(o.pl)}${canTrade()?'  ⋯':''}`,true):o.pos?line(o.o,'#b2b5be',[],`${side} ${o.v} · P/L ${money(o.pl)}${canTrade()?'  ⋯':''}`,true):line(o.o,'#b2b5be',[4,3],`${o.ty} ${o.v} @ ${F(o.o)}${canTrade()?'  ⋯':''}`,true);
       if(lab){this.hits.push({kind:'menu',o,r:lab});
         if(canTrade()){const bx=lab[0]-22,by=lab[1];ctx.fillStyle='#ef5350';ctx.fillRect(bx,by,18,14);ctx.fillStyle='#fff';ctx.textAlign='center';ctx.fillText('✕',bx+9,by+2);ctx.textAlign='right';
           this.hits.push({kind:'x',o,r:[bx,by,bx+18,by+14]})}}
@@ -658,7 +669,9 @@ class TradeLayer{
       const risk=o.sl>0?Math.abs(o.o-o.sl):0;
       if(o.sl>0){const be=o.b?o.sl>=o.o:o.sl<=o.o;line(o.sl,'#ef5350',[],`SL${be?' (BE)':''} ${F(o.sl)} · ${money(o.slm)}`)}
       if(o.tp>0)line(o.tp,'#26a69a',[],`TP ${F(o.tp)}${risk?` (RR ${(Math.abs(o.tp-o.o)/risk).toFixed(2)})`:''} · ${money(o.tpm)}`);
-      if(o.pos&&o.be>0)line(o.be,'#f5c518',[6,4],'BE trigger → SL ไปจุดเข้า')}
+      if(o.pos&&o.be>0)line(o.be,'#f5c518',[6,4],o.grp?`BE trigger (${o.rr.toFixed(2)}R) → SL ไปจุดเฉลี่ย`:'BE trigger → SL ไปจุดเข้า')}
+    for(const x of extra){const y=D.y(x.p);if(y!=null)this.hits.push({kind:x.kd,o:x.o,y});
+      x.kd==='sl'?line(x.p,'#ef5350',[],`SL ${F(x.p)} · ${money(x.o.slm)}`):line(x.p,'#26a69a',[],`TP ${F(x.p)} · ${money(x.o.tpm)}`)}
     if(drag&&drag.y!=null){const p=D.pAt(drag.y);line(p,'#2962ff',[2,2],`ย้าย ${drag.kind==='e'?'ราคารอเข้า':drag.kind.toUpperCase()} → ${F(p)} (ปล่อยเพื่อยืนยัน)`)}
     ctx.restore()}
   hitAt(px,py,touch){if(!canTrade()||cfg.hideTrades)return null;const rad=touch?16:6;
@@ -679,6 +692,8 @@ class TradeLayer{
         const off=()=>{removeEventListener('pointermove',mv0);removeEventListener('pointerup',up0);removeEventListener('pointercancel',up0)};
         addEventListener('pointermove',mv0);addEventListener('pointerup',up0);addEventListener('pointercancel',up0);return}
       e.stopImmediatePropagation();e.preventDefault();
+      if(h.kind==='menu'&&h.o.grp){const c=this.cell;act=cells.indexOf(c);c.mgrOn=true;updTbar();renderMgr(c);if(innerWidth<=860){document.body.classList.add('tsOpen');$('tsBtn').classList.add('on')}tab('P');return}
+      if(h.kind==='x'&&h.o.grp){const o=h.o;if(confirm(`ปิด ${o.b?'BUY':'SELL'} ${o.s} ทั้ง ${o.n} ไม้ (${o.v} lot)?\nP/L ตอนนี้ ${money(o.pl)}`))sendCmd({a:'closeall',s:o.s,f:o.b?'buy':'sell'},`ปิด ${o.b?'BUY':'SELL'} ${o.s}`);return}
       if(h.kind==='menu'){orderMenu(h.o,e.clientX,e.clientY);return}
       if(h.kind==='x'){const o=h.o;if(o.ty){confirm(`ลบ ${o.ty} ${o.s} ${o.v} lot @ ${o.o} ?`)&&sendCmd({a:'del',k:String(o.k)},`ลบ pending ${o.s}`)}
         else confirm(`ปิดออเดอร์ ${o.b?'BUY':'SELL'} ${o.s} ${o.v} lot ทั้งหมด?\nP/L ตอนนี้ ${money(o.pl)}`)&&sendCmd({a:'close',k:String(o.k)},`ปิด ${o.s}`);return}
@@ -689,7 +704,8 @@ class TradeLayer{
       const up=ev=>{removeEventListener('pointermove',mv);removeEventListener('pointerup',up);removeEventListener('pointercancel',up);lock(false);
         const d=this.dragging;this.dragging=null;this.req?.();if(!d||Math.abs(d.y-d.y0)<4)return;
         const p=+D().pAt(d.y).toFixed(TRADE.syms?.[d.o.s]?.dig??5),nmK=d.kind==='e'?'ราคารอเข้า':d.kind.toUpperCase();
-        sendCmd({a:'mod',k:String(d.o.k),[d.kind]:p},`แก้ ${nmK} ${d.o.s}`)};
+        if(d.o.grp)d.o.tks.forEach(t=>sendCmd({a:'mod',k:String(t),[d.kind]:p},`แก้ ${nmK} ${d.o.s} (${d.o.n} ไม้)`));
+        else sendCmd({a:'mod',k:String(d.o.k),[d.kind]:p},`แก้ ${nmK} ${d.o.s}`)};
       addEventListener('pointermove',mv);addEventListener('pointerup',up);addEventListener('pointercancel',up)}}
 }
 // ปุ่มอันตราย (Close All): ต้องกดค้าง 0.6 วิ แถบสีวิ่งเต็มปุ่มแล้วจึงทำงาน — แตะเฉย ๆ ไม่ทำอะไร
