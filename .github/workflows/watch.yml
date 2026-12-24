@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: '*/5 * * * *'
   workflow_dispatch:
+    inputs:
+      test:
+        description: 'ส่งข้อความทดสอบเข้า Telegram'
+        type: boolean
+        default: false
 concurrency:
   group: watch-ea
   cancel-in-progress: false
@@ -23,3 +28,4 @@ jobs:
           TRADE_UID: ${{ secrets.TRADE_UID }}
           TG_TOKEN: ${{ secrets.TG_TOKEN }}
           TG_CHAT: ${{ secrets.TG_CHAT }}
+          TEST: ${{ inputs.test }}

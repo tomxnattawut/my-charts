@@ -39,6 +39,10 @@ def main():
         return
     now = time.time()
     d = db('trade') or {}
+    if os.environ.get('TEST') == 'true':
+        t0 = float(d.get('t') or 0)
+        tg(f"🧪 ทดสอบระบบเฝ้า EA: ต่อ Firebase ได้ · สัญญาณล่าสุดเมื่อ {int(now - t0) if t0 else '-'} วินาทีก่อน · ระบบพร้อมเตือนแล้ว")
+        print('sent test');return
     w = db('watch') or {}
     t = float(d.get('t') or 0)
     age = now - t if t else 1e9
