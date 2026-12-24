@@ -664,20 +664,20 @@ class TradeLayer{
     const drag=this.dragging;
     for(const o of items){
       const side=o.b?'BUY':'SELL';
-      const lab=o.grp?line(o.o,+o.pl>=0?'#7CFC00':'#ff6347',[],`AVG ${side} ${o.n} ไม้ ${o.v} lot · P/L ${money(o.pl)}${canTrade()?'  ⋯':''}`,true):o.pos?line(o.o,'#b2b5be',[],`${side} ${o.v} · P/L ${money(o.pl)}${canTrade()?'  ⋯':''}`,true):line(o.o,'#b2b5be',[4,3],`${o.ty} ${o.v} @ ${F(o.o)}${canTrade()?'  ⋯':''}`,true);
+      const lab=o.grp?line(o.o,+o.pl>=0?'#7CFC00':'#ff6347',[],`AVG P/L: ${money(o.pl)}`,true):o.pos?line(o.o,+o.pl>=0?'#7CFC00':'#ff6347',[],`P/L: ${money(o.pl)}`,true):line(o.o,'#b2b5be',[4,3],`${o.ty} ${o.v}`,true);
       if(lab){this.hits.push({kind:'menu',o,r:lab});
         if(canTrade()){const bx=lab[0]-22,by=lab[1];ctx.fillStyle='#ef5350';ctx.fillRect(bx,by,18,14);ctx.fillStyle='#fff';ctx.textAlign='center';ctx.fillText('✕',bx+9,by+2);ctx.textAlign='right';
           this.hits.push({kind:'x',o,r:[bx,by,bx+18,by+14]})}}
       for(const [kd,p] of [['sl',o.sl],['tp',o.tp],...(o.pos?[]:[['e',o.o]])])if(p>0){const y=D.y(p);if(y!=null)this.hits.push({kind:kd,o,y})}
       const risk=o.sl>0?Math.abs(o.o-o.sl):0;
       const pts=d=>Math.round(d*Math.pow(10,TRADE.syms?.[k]?.dig??2))+'p';  // ระยะเป็น point แบบ TM5
-      if(o.sl>0){const be=o.b?o.sl>=o.o:o.sl<=o.o;line(o.sl,'#ef5350',[],`SL${be?' (BE)':''} ${F(o.sl)} · ${pts(Math.abs(o.o-o.sl))} · ${money(o.slm)}`)}
-      if(o.tp>0)line(o.tp,'#26a69a',[],`TP ${F(o.tp)} · ${pts(Math.abs(o.tp-o.o))}${risk?` (RR ${(Math.abs(o.tp-o.o)/risk).toFixed(2)})`:''} · ${money(o.tpm)}`);
-      if(o.pos&&o.be>0)line(o.be,'#f5c518',[6,4],o.grp?`BE trigger (${o.rr.toFixed(2)}R) → SL ไปจุดเฉลี่ย`:'BE trigger → SL ไปจุดเข้า')}
-    for(const x of extra){if(x.kd==='be'){line(x.p,'#f5c518',[6,4],`BE trigger ไม้ ${x.o.v} → SL ไปจุดเข้า`);continue}
+      if(o.sl>0){const be=o.b?o.sl>=o.o:o.sl<=o.o;line(o.sl,'#ef5350',[],`SL${be?' (BE)':''}: ${pts(Math.abs(o.o-o.sl))} ${money(o.slm)}`)}
+      if(o.tp>0)line(o.tp,'#26a69a',[],`TP: ${pts(Math.abs(o.tp-o.o))}${risk?` (RR ${(Math.abs(o.tp-o.o)/risk).toFixed(2)})`:''} ${money(o.tpm)}`);
+      if(o.pos&&o.be>0)line(o.be,'#f5c518',[6,4],o.grp?`BE (${o.rr.toFixed(2)}R) → AVG`:'BE → entry')}
+    for(const x of extra){if(x.kd==='be'){line(x.p,'#f5c518',[6,4],`BE ${x.o.v} → entry`);continue}
       const y=D.y(x.p);if(y!=null)this.hits.push({kind:x.kd,o:x.o,y});
-      x.kd==='sl'?line(x.p,'#ef5350',[],`SL ${F(x.p)} · ${money(x.o.slm)}`):line(x.p,'#26a69a',[],`TP ${F(x.p)} · ${money(x.o.tpm)}`)}
-    if(drag&&drag.y!=null){const p=D.pAt(drag.y);line(p,'#2962ff',[2,2],`ย้าย ${drag.kind==='e'?'ราคารอเข้า':drag.kind.toUpperCase()} → ${F(p)} (ปล่อยเพื่อยืนยัน)`)}
+      x.kd==='sl'?line(x.p,'#ef5350',[],`SL ${x.o.v}: ${money(x.o.slm)}`):line(x.p,'#26a69a',[],`TP ${x.o.v}: ${money(x.o.tpm)}`)}
+    if(drag&&drag.y!=null){const p=D.pAt(drag.y);line(p,'#2962ff',[2,2],`${drag.kind==='e'?'Entry':drag.kind.toUpperCase()} → ${F(p)}`)}
     ctx.restore()}
   hitAt(px,py,touch){if(!canTrade()||cfg.hideTrades)return null;const rad=touch?16:6;
     for(const h of (this.hits||[]).filter(h=>h.kind==='x').concat((this.hits||[]).filter(h=>h.kind==='menu'))){const [x0,y0,x1,y1]=h.r;if(px>=x0-4&&px<=x1+4&&py>=y0-(touch?8:2)&&py<=y1+(touch?8:2))return h}
