@@ -246,6 +246,9 @@ form input,form .go{grid-column:1/-1}
 #tside .tbar .ti{flex-basis:100%;padding:2px 0 0}#tside .tbar input.rk{width:70px}#tside .tbar output{min-width:52px}
 #tside .mgr{position:static;width:auto;max-width:none;margin:4px 8px}#tside .mgr .mb{grid-template-columns:repeat(3,1fr)}
 .cdn{position:absolute;z-index:3;pointer-events:none;color:#fff;font:12px -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;text-align:center;line-height:18px;height:18px;box-sizing:border-box;padding:0 2px}.cdn[hidden]{display:none}
+.hold{position:relative;overflow:hidden;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:none}
+.hold::after{content:'';position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(255,255,255,.4);pointer-events:none}
+.hold.hing::after{width:100%;transition:width var(--hd,600ms) linear}
 .mgr .ms{padding:3px 2px 5px}.mgr .mb{display:grid;grid-template-columns:repeat(5,auto);gap:3px}.mgr button{background:#3c3c3c;color:#fff;border:0;padding:3px 4px;font:11px Arial,sans-serif}
 .mgr button.r{background:#b22222}.mgr button.g{background:#2e8b57}.mgr button.br{background:#8b4513}.mgr button.b{background:#4682b4}.mgr button.y{background:#b8860b}
 .mgr .mx{background:#b22222;padding:1px 6px}.mgr .mr{display:flex;justify-content:space-between;align-items:center;font-family:Consolas,monospace;padding:2px;gap:4px}
@@ -689,7 +692,15 @@ class TradeLayer{
         sendCmd({a:'mod',k:String(d.o.k),[d.kind]:p},`แก้ ${nmK} ${d.o.s}`)};
       addEventListener('pointermove',mv);addEventListener('pointerup',up);addEventListener('pointercancel',up)}}
 }
-function renderPort(){const box=$('port');if(!box||$('portPane').hidden)return;
+// ปุ่มอันตราย (Close All): ต้องกดค้าง 0.6 วิ แถบสีวิ่งเต็มปุ่มแล้วจึงทำงาน — แตะเฉย ๆ ไม่ทำอะไร
+let HOLD=false;
+function holdBtn(b,fn,ms=600){b.classList.add('hold');b.title='กดค้างไว้';
+  b.onclick=e=>{e.preventDefault();if(!b._done)note('กดค้างไว้ที่ปุ่มจนแถบเต็ม',false)};b.oncontextmenu=e=>e.preventDefault();
+  b.onpointerdown=e=>{if(e.button)return;HOLD=true;b.style.setProperty('--hd',ms+'ms');b.classList.add('hing');
+    const tm=setTimeout(()=>{b._done=true;end();try{navigator.vibrate?.(40)}catch(_){}fn()},ms);
+    const end=()=>{clearTimeout(tm);b.classList.remove('hing');HOLD=false;removeEventListener('pointerup',end);removeEventListener('pointercancel',end);setTimeout(()=>{b._done=false},400)};
+    addEventListener('pointerup',end);addEventListener('pointercancel',end)}}
+function renderPort(){const box=$('port');if(!box||$('portPane').hidden||HOLD)return;
   if(!user){box.innerHTML='<div class="port"><p class="pst">เข้าสู่ระบบ (ปุ่ม ซิงก์) ก่อน แล้วติดตั้ง EA TradeBridge บน MT5</p></div>';return}
   if(!TRADE||!TRADE.acct){box.innerHTML='<div class="port"><p class="pst">ยังไม่มีข้อมูลจาก TradeBridge<br>ติดตั้ง EA แล้วใส่ UID จากปุ่ม ซิงก์</p></div>';return}
   const a=TRADE.acct,age=Math.round(Date.now()/1000-(TRADE.t||0)),on=tradeOn();
@@ -708,8 +719,7 @@ function renderPort(){const box=$('port');if(!box||$('portPane').hidden)return;
     if(a2==='half'&&confirm(`ปิด 50% ของ ${o.s} ${o.v} lot ?`))sendCmd({a:'partial',k,pct:50},`ปิด 50% ${o.s}`);
     if(a2==='be'&&confirm(`ย้าย SL ของ ${o.s} ไปจุดเข้า ${o.o} ?`))sendCmd({a:'be',k},`BE ${o.s}`);
     if(a2==='del'&&confirm(`ลบ ${o.ty} ${o.s} ${o.v} lot ?`))sendCmd({a:'del',k},`ลบ pending ${o.s}`)});
-  const cab=$('closeAllBtn');if(cab)cab.onclick=()=>{const n=(TRADE.pos||[]).length,pl=(TRADE.pos||[]).reduce((s,p)=>s+(+p.pl||0),0);
-    sendCmd({a:'closeall',f:'all'},'ปิดทุกออเดอร์')};
+  const cab=$('closeAllBtn');if(cab)holdBtn(cab,()=>sendCmd({a:'closeall',f:'all'},'ปิดทุกออเดอร์'));
   box.querySelectorAll('tr.cl').forEach(r=>r.onclick=()=>{const n=r.dataset.s,id=MT5.find(x=>raw(x)===n);if(id)setSym(id)})}
 
 /* ---------- ส่งคำสั่งเทรดผ่าน TradeBridge (EA ตรวจซ้ำทุกคำสั่ง) ---------- */
@@ -817,7 +827,7 @@ function tbSend(c,o){const r=tbCalc(c,o),tb=cfg.tb;if(!r)return;
   const dg=r.sp.dig??5;
   sendCmd({a:'open',s:r.name,b:r.buy?1:0,m:tb.m,e:+(+o.e).toFixed(dg),sl:+(+o.sl).toFixed(dg),rr:+r.rr.toFixed(4),n:tb.n,sp:tb.sp,rk:+tb.rk,rm:tb.rm,lot:r.lot,ref:o.id},`${r.buy?'BUY':'SELL'} ${r.name}`)}
 // ---------- หน้าต่าง MANAGE แบบ TM5 ----------
-function renderMgr(c){let m=c.mgr;if(!c.mgrOn||c.tbar.hidden){if(m)m.hidden=true;c.tbar.querySelector('[data-a=mgr]')?.classList.remove('on');return}
+function renderMgr(c){if(HOLD)return;let m=c.mgr;if(!c.mgrOn||c.tbar.hidden){if(m)m.hidden=true;c.tbar.querySelector('[data-a=mgr]')?.classList.remove('on');return}
   c.tbar.querySelector('[data-a=mgr]')?.classList.add('on');
   if(!m){m=c.mgr=document.createElement('div');m.className='mgr';c.tbar.after(m);['pointerdown','touchstart','wheel'].forEach(ev=>m.addEventListener(ev,e=>e.stopPropagation(),{passive:true}))}
   const k=tkey(c.s),P=(TRADE.pos||[]).filter(p=>p.s===k),nP=(TRADE.ord||[]).filter(p=>p.s===k).length;
@@ -828,13 +838,14 @@ function renderMgr(c){let m=c.mgr;if(!c.mgrOn||c.tbar.hidden){if(m)m.hidden=true
     <div class="mb"><button data-m="all" class="r">Close All</button><button data-m="buy">Close Buy</button><button data-m="sell">Close Sell</button><button data-m="profit" class="g">Close Profit</button><button data-m="loss" class="br">Close Loss</button>
     <button data-m="p50" class="b">Close 50%</button><button data-m="p80" class="b">Close 80%</button><button data-m="be" class="y">Break Even</button><button data-m="dp">Del Pending</button></div>
         ${P.map(p=>`<div class="mr ${+p.pl>=0?'up':'dn'}"><span>${p.b?'BUY ':'SELL'} ${p.v} @${fx(p.o)} SL ${p.sl?fx(p.sl):'-'} TP ${p.tp?fx(p.tp):'-'}  ${money(p.pl)}</span><button data-k="${p.k}" class="mx">x</button></div>`).join('')}`;
-  m.querySelectorAll('button[data-m]').forEach(b=>b.onclick=()=>{const a=b.dataset.m;
+  m.querySelectorAll('button[data-m]').forEach(b=>{const run=()=>{const a=b.dataset.m;
     if(a==='x'){c.mgrOn=false;renderMgr(c);return}
     const nm2={all:'Close ALL',buy:'Close BUY',sell:'Close SELL',profit:'Close PROFIT',loss:'Close LOSS',p50:'Close 50% ของทุกออเดอร์',p80:'Close 80% ของทุกออเดอร์',be:'Break Even (ไม้เดียว = จุดเข้า, หลายไม้ = ราคาเฉลี่ย)',dp:'ลบ pending ทั้งหมด'}[a];
     if(!['all','buy','sell','profit','loss'].includes(a)&&!confirm(`${nm2} ของ ${k} ?`))return; // Close All กลุ่มนี้ไม่ต้องยืนยัน
     if(['all','buy','sell','profit','loss'].includes(a))sendCmd({a:'closeall',s:k,f:a},`${nm2} ${k}`);
     else if(a==='p50'||a==='p80')sendCmd({a:'partialall',s:k,pct:a==='p50'?50:80},`${nm2} ${k}`);
-    else if(a==='be')sendCmd({a:'beall',s:k},`BE ${k}`);else if(a==='dp')sendCmd({a:'delall',s:k},`ลบ pending ${k}`)});
+    else if(a==='be')sendCmd({a:'beall',s:k},`BE ${k}`);else if(a==='dp')sendCmd({a:'delall',s:k},`ลบ pending ${k}`)};
+    if(['all','buy','sell','profit','loss'].includes(b.dataset.m))holdBtn(b,run);else b.onclick=run});
   m.querySelectorAll('.mr button').forEach(b=>b.onclick=()=>{const p=P.find(x=>String(x.k)===b.dataset.k);if(p&&confirm(`ปิด ${p.b?'BUY':'SELL'} ${k} ${p.v} lot? P/L ${money(p.pl)}`))sendCmd({a:'close',k:String(p.k)},`ปิด ${k}`)})}
 setInterval(()=>{for(const c of cells)if(c.tbar&&!c.tbar.hidden){tbInfo(c,c.tbar)}},500);
 // นับถอยหลังแท่งเทียนปิด (ใต้ป้ายราคาล่าสุดบนแกนราคา แบบ TradingView)
