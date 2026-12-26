@@ -584,13 +584,20 @@
       }
     }
 
-    // DASHBOARD
+    // DASHBOARD — เทรนด์เปลี่ยนฝั่งเมื่อโครงสร้างเสียครบทั้ง High และ Low
+    //   HH + HL = ขาขึ้น / LH + LL = ขาลง / เสียฝั่งเดียว (HH+LL หรือ LH+HL) = คงเทรนด์เดิม
+    const dashTr = new Array(n).fill(0); let dashBase = 0;
+    for (let i = 0; i < n; i++) {
+      if (i && (c.hC[i] !== c.hC[i - 1] || c.lC[i] !== c.lC[i - 1])) dashBase = dashTr[i - 1];
+      dashTr[i] = c.hT[i] === 2 && c.lT[i] === 2 ? 1 : c.hT[i] === -2 && c.lT[i] === -2 ? -1 : dashBase;
+    }
     if (p.showDash) {
-      const P = PAL[p.dashTheme] || PAL.Minimal, tfn = TFNAME[ctx.tf] || ctx.tf, tr = c.tr[last];
+      const P = PAL[p.dashTheme] || PAL.Minimal, tfn = TFNAME[ctx.tf] || ctx.tf, tr = dashTr[last], ht = c.hT[last], lt = c.lT[last];
       const dcol = d => (d === 1 ? P.up : d === -1 ? P.dn : P.neu), dbg = d => (d === 1 ? P.upBg : d === -1 ? P.dnBg : 'transparent');
-      const key = tr === 1 ? '↓ ' + fmt(c.keyL[last]) : tr === -1 ? '↑ ' + fmt(c.keyH[last]) : '';
+      const det = tr === 1 ? (lt === -2 ? 'เสีย Low · รอ LH' : ht === -2 ? 'เสีย High · รอ LL' : 'โครงสร้างครบ')
+        : tr === -1 ? (ht === 2 ? 'เสีย High · รอ HL' : lt === 2 ? 'เสีย Low · รอ HH' : 'โครงสร้างครบ') : 'ยังไม่ชัด';
       out.panel = { theme: P, title: (p.dashTheme === 'Space' ? '✦ ' : '') + 'Structure ' + tfn, sub: ctx.sym, rows: [
-        ['Dow ' + tfn, (tr === 1 ? '▲ ' : tr === -1 ? '▼ ' : '• ') + hiTxt(c.hT[last]) + '/' + loTxt(c.lT[last]), dcol(tr), dbg(tr), key],
+        ['Dow ' + tfn, (tr === 1 ? '▲ ขาขึ้น ' : tr === -1 ? '▼ ขาลง ' : '• รอ ') + hiTxt(ht) + '/' + loTxt(lt), dcol(tr), dbg(tr), det],
         ['   H', fmt(c.ph[last]), c.hT[last] === 2 ? P.up : c.hT[last] === -2 ? P.dn : P.neu, 'transparent', hiTxt(c.hT[last]) + ' · ก่อน ' + fmt(c.prvH[last])],
         ['   L', fmt(c.pl[last]), c.lT[last] === 2 ? P.up : c.lT[last] === -2 ? P.dn : P.neu, 'transparent', loTxt(c.lT[last]) + ' · ก่อน ' + fmt(c.prvL[last])]
       ] };
@@ -598,7 +605,7 @@
     const tLeg = h1St.map(v => v), bLeg = bias;
     out.legend = i => [{ t: 'VWAP ' + f2(vw.vw[i]), c: bLeg[i] === 1 ? '#00e676' : bLeg[i] === -1 ? '#ff5252' : '#808080' },
       { t: 'H1 STO ' + (tLeg[i] === 1 ? '▲' : tLeg[i] === -1 ? '▼' : '•'), c: tLeg[i] === 1 ? '#00e676' : tLeg[i] === -1 ? '#ff5252' : '#808080' },
-      { t: 'Dow ' + (c.tr[i] === 1 ? '▲' : c.tr[i] === -1 ? '▼' : '•'), c: c.tr[i] === 1 ? '#00e676' : c.tr[i] === -1 ? '#ff5252' : '#808080' }];
+      { t: 'Dow ' + (dashTr[i] === 1 ? '▲' : dashTr[i] === -1 ? '▼' : '•'), c: dashTr[i] === 1 ? '#00e676' : dashTr[i] === -1 ? '#ff5252' : '#808080' }];
     if (!isM5) out.note = 'สัญญาณ BUY / SELL ขึ้นเฉพาะกราฟ 5m';
     return out;
   }
