@@ -293,7 +293,7 @@
       ['useTdiFilter', 'Use TDI Crossover Filter', 'bool', false],
       ['#', 'H1 Stochastic Filter'],
       ['h1K', '%K Length', 'int', 9], ['h1Ks', '%K Smoothing', 'int', 3], ['h1Ds', '%D Smoothing', 'int', 3],
-      ['useH1StochFilter', 'Use H1 Stochastic Filter', 'bool', true],
+      ['useH1StochFilter', 'Use H1 Stochastic Filter', 'bool', false],
       ['h1OB', 'H1 Overbought', 'float', 80], ['h1OS', 'H1 Oversold', 'float', 20],
       ['h1ZoneBy', 'เส้นที่ใช้เช็คการตัดโซน', 'select', '%K', ['%K', '%D']],
       ['h1Mode', 'โหมดตัดสินเทรนด์', 'select', 'Zone + K/D กลางโซน', ['Zone + K/D กลางโซน', 'Zone อย่างเดียว']],
@@ -302,7 +302,7 @@
       ['emaTF', 'EMA Timeframe', 'select', '15m', ['5m', '15m', '1h', '4h']], ['emaFast', 'EMA Fast', 'int', 14], ['emaSlow', 'EMA Slow', 'int', 60],
       ['useEmaFilter', 'Use EMA Fast > EMA Slow Filter', 'bool', true],
       ['#', 'VWAP Bias & Bands'],
-      ['useVwapBias', 'Use VWAP Bias Filter', 'bool', true],
+      ['useVwapBias', 'Use VWAP Bias Filter', 'bool', false],
       ['vwAnchor', 'VWAP เริ่มนับใหม่ทุก', 'select', 'Session', ['Session', 'Week', 'Month']],
       ['sess', 'VWAP เริ่มวันใหม่ตาม', 'select', 'อัตโนมัติ', ['อัตโนมัติ', 'UTC 00:00 (07:00 ไทย)', 'นิวยอร์ก 18:00', 'นิวยอร์ก 17:00', 'เวลาไทยที่กำหนด']],
       ['vwReset', 'เวลาไทยที่กำหนด (ชั่วโมง)', 'int', 6],
@@ -310,13 +310,13 @@
       ['priceVsEma', 'ราคาต้องอยู่เหนือ/ใต้ EMA', 'select', 'ทั้งสองเส้น', ['EMA Fast', 'EMA Slow', 'ทั้งสองเส้น']],
       ['cancelDeep', 'ยกเลิก Bias เมื่อปิดทะลุ band ฝั่งตรงข้าม', 'bool', true],
       ['#', 'Pullback Zone'],
-      ['zoneSource', 'โซน Pullback', 'select', 'VWAP / ±SD', ['VWAP / ±SD', 'M15 EMA14', 'อันไหนก็ได้']],
+      ['zoneSource', 'โซน Pullback', 'select', 'M15 ระหว่าง EMA14-60', ['VWAP / ±SD', 'M15 EMA14', 'M15 EMA60', 'M15 EMA14 หรือ EMA60', 'M15 ระหว่าง EMA14-60', 'อันไหนก็ได้']],
       ['useShallow', 'VWAP: ย่อตื้น แตะ band ฝั่งเทรนด์', 'bool', true], ['useMid', 'VWAP: แตะเส้น VWAP', 'bool', true],
       ['useDeep', 'VWAP: ย่อลึก แตะ band ฝั่งตรงข้าม', 'bool', true],
-      ['vwTol', 'VWAP Touch Tolerance %', 'float', 0.1], ['pbTol', 'EMA14 Touch Tolerance %', 'float', 0.2],
+      ['vwTol', 'VWAP Touch Tolerance %', 'float', 0.12], ['pbTol', 'EMA Touch Tolerance %', 'float', 0.05],
       ['#', 'M5 Stochastic'],
       ['stK', 'Length', 'int', 9], ['stKs', 'K Smooth', 'int', 3], ['stDs', 'D Smooth', 'int', 3],
-      ['stOS', 'Oversold Threshold', 'float', 20], ['stOB', 'Overbought Threshold', 'float', 80], ['stValid', 'Stoch Valid M5 Bars', 'int', 5],
+      ['stOS', 'Oversold Threshold', 'float', 20], ['stOB', 'Overbought Threshold', 'float', 80], ['stValid', 'Stoch Valid M5 Bars', 'int', 2],
       ['#', 'M5 MACD'],
       ['mFast', 'Fast', 'int', 12], ['mSlow', 'Slow', 'int', 26], ['mSig', 'Signal', 'int', 9],
       ['#', 'M5 Price Action'],
@@ -338,7 +338,7 @@
       ['fibSL', 'SL level', 'float', 1], ['fibTP', 'TP level', 'float', 0], ['fibExt', 'ยื่นเส้นไปทางขวา (แท่ง)', 'int', 15],
       ['#', 'Display'],
       ['showVWAP', 'Show VWAP (สีตาม Bias)', 'bool', true], ['showBands', 'Show ±SD (เฉพาะตอนมี Bias)', 'bool', true],
-      ['showEMA', 'Show EMA Fast / Slow', 'bool', true], ['showH1EMA', 'Show H1 EMA14', 'bool', false],
+      ['showEMA', 'Show EMA Fast / Slow', 'bool', true], ['showH1EMA', 'Show H1 EMA60', 'bool', true],
       ['showLabels', 'Show Signal Labels', 'bool', true], ['showState', 'Show Setup State Icons (Zone/MACD)', 'bool', true],
       ['showDash', 'Show Dashboard', 'bool', true], ['dashTheme', 'Dashboard Theme', 'select', 'Space', ['Minimal', 'Space']],
       ['#', 'แจ้งเตือน (ตอนเปิดหน้าเว็บ)'],
@@ -358,7 +358,7 @@
 
     // 1. HTF DATA (Non-Repaint)
     const m15 = sec(b, ctx, p.emaTF, x => { const c = col(x, 'close'); return { a: ema(c, p.emaFast), b: ema(c, p.emaSlow) }; });
-    const h1E = sec(b, ctx, '1h', x => ({ e: ema(col(x, 'close'), 14) }));
+    const h1E = sec(b, ctx, '1h', x => ({ e: ema(col(x, 'close'), 60) }));
     const tdi = sec(b, ctx, '1h', x => { const r = rsi(col(x, 'close'), p.tdiRsi); return { f: sma(r, p.tdiFast), s: sma(r, p.tdiSlow) }; });
     const h1c = sec(b, ctx, '1h', x => {
       const k = sma(stoch(col(x, 'close'), col(x, 'high'), col(x, 'low'), p.h1K), p.h1Ks), d = sma(k, p.h1Ds), z = p.h1ZoneBy === '%K' ? k : d;
@@ -438,9 +438,11 @@
       const tVW = touch(i, vw.vw[i], p.vwTol), tUp = touch(i, vw.up[i], p.vwTol), tDn = touch(i, vw.dn[i], p.vwTol);
       const zL = (p.useShallow && tUp) || (p.useMid && tVW) || (p.useDeep && tDn);
       const zS = (p.useShallow && tDn) || (p.useMid && tVW) || (p.useDeep && tUp);
-      const tE = touch(i, m15.a[i], p.pbTol);
-      const pbL = p.zoneSource === 'VWAP / ±SD' ? zL : p.zoneSource === 'M15 EMA14' ? tE : zL || tE;
-      const pbS = p.zoneSource === 'VWAP / ±SD' ? zS : p.zoneSource === 'M15 EMA14' ? tE : zS || tE;
+      const eA = m15.a[i], eB = m15.b[i], t14 = touch(i, eA, p.pbTol), t60 = touch(i, eB, p.pbTol);
+      const btw = eA != N && eB != N && H[i] >= Math.min(eA, eB) * (1 - p.pbTol / 100) && L[i] <= Math.max(eA, eB) * (1 + p.pbTol / 100);
+      const zs = p.zoneSource, tE = zs === 'M15 ระหว่าง EMA14-60' ? btw : zs === 'M15 EMA14' ? t14 : zs === 'M15 EMA60' ? t60 : t14 || t60;
+      const pbL = zs === 'VWAP / ±SD' ? zL : zs === 'อันไหนก็ได้' ? zL || tE : tE;
+      const pbS = zs === 'VWAP / ±SD' ? zS : zs === 'อันไหนก็ได้' ? zS || tE : tE;
       let bPA = false, sPA = false;
       if (i >= 2) {
         const bE = C[i] > O[i] && C[i - 1] < O[i - 1] && O[i] <= C[i - 1] && C[i] >= O[i - 1];
@@ -470,7 +472,7 @@
     // PLOTS
     if (p.showEMA) out.lines.push({ key: 'ef', name: 'EMA Fast (HTF)', color: '#ffeb3b', width: 1, step: 1, data: m15.a },
       { key: 'es', name: 'EMA Slow (HTF)', color: '#2196f3', width: 1, step: 1, data: m15.b });
-    if (p.showH1EMA) out.lines.push({ key: 'e1h', name: 'H1 EMA14', color: '#9c27b0', width: 1, step: 1, data: h1E.e });
+    if (p.showH1EMA) out.lines.push({ key: 'e1h', name: 'H1 EMA60', color: '#9c27b0', width: 1, step: 1, data: h1E.e });
     if (p.showVWAP) out.lines.push({ key: 'vw', name: 'VWAP', width: 2, color: '#808080', data: vw.vw, colors: bias.map(v => (v === 1 ? '#00e676' : v === -1 ? '#ff5252' : '#808080')) });
     if (p.showBands) {
       const bc = bias.map(v => (v === 1 ? 'rgba(0,230,118,.6)' : 'rgba(255,82,82,.6)'));

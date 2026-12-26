@@ -5,10 +5,18 @@
 //| คำนวณบนแท่ง M5 ที่ปิดแล้วเท่านั้น EA นี้ไม่เปิดหรือปิดออเดอร์ใด ๆ    |
 //+------------------------------------------------------------------+
 #property copyright "My Charts"
-#property version   "1.20"
+#property version   "1.30"
 #property strict
 
-enum ENUM_ZONE { ZONE_VWAP = 0, /*VWAP / ±SD*/ ZONE_EMA = 1, /*M15 EMA14*/ ZONE_ANY = 2 /*อันไหนก็ได้*/ };
+enum ENUM_ZONE
+{
+   ZONE_VWAP = 0,    // VWAP / ±SD
+   ZONE_EMA = 1,     // M15 EMA14
+   ZONE_ANY = 2,     // อันไหนก็ได้
+   ZONE_EMA60 = 3,   // M15 EMA60
+   ZONE_EMA_OR = 4,  // M15 EMA14 หรือ EMA60
+   ZONE_EMA_BTW = 5  // M15 ระหว่าง EMA14-60
+};
 enum ENUM_PVE  { PVE_FAST = 0, /*EMA Fast*/ PVE_SLOW = 1, /*EMA Slow*/ PVE_BOTH = 2 /*ทั้งสองเส้น*/ };
 enum ENUM_SESS { SESS_NY18 = 0, /*นิวยอร์ก 18:00*/ SESS_NY17 = 1, /*นิวยอร์ก 17:00*/ SESS_UTC = 2, /*UTC 00:00 (07:00 ไทย)*/ SESS_THAI = 3 /*เวลาไทยที่กำหนด*/ };
 enum ENUM_H1M  { H1_ZONE_KD = 0, /*Zone + K/D กลางโซน*/ H1_ZONE_ONLY = 1 /*Zone อย่างเดียว*/ };
@@ -30,32 +38,33 @@ input int    TdiFast          = 1;           // H1 TDI: RSI Price Line (Fast)
 input int    TdiSlow          = 9;           // H1 TDI: Trade Signal Line (Slow)
 input bool   UseTdiFilter     = false;       // H1 TDI: Use TDI Crossover Filter
 input int    H1K              = 9;           // H1 Stoch: %K Length
-input bool   UseH1StochFilter = true;        // H1 Stochastic
+input bool   UseH1StochFilter = false;       // H1 Stochastic
 input ENUM_H1M H1Mode         = H1_ZONE_KD;  // H1 Stoch: โหมดตัดสินเทรนด์
 input bool   H1Realtime       = true;        // H1 Stoch: Realtime (ไม่รอ H1 ปิด)
 input ENUM_TIMEFRAMES EmaTF   = PERIOD_M15;  // EMA Timeframe
 input bool   UseEmaFilter     = true;        // EMA Fast > Slow
-input bool   UseVwapBias      = true;        // VWAP Bias
+input bool   UseVwapBias      = false;       // VWAP Bias
 input ENUM_SESS VwapSess      = SESS_NY18;   // VWAP เริ่มวันใหม่ตาม
 input int    VwapResetThai    = 6;           // เวลาไทยที่กำหนด (ชั่วโมง)
 input double BandMult         = 1.0;         // Band (SD)
 input ENUM_PVE PriceVsEma     = PVE_BOTH;    // ราคาต้องอยู่เหนือ/ใต้ EMA
-input ENUM_ZONE ZoneSource    = ZONE_VWAP;   // โซน Pullback
+input ENUM_ZONE ZoneSource    = ZONE_EMA_BTW; // โซน Pullback
 input bool   UseDowFilter     = false;       // Dow Structure Filter
 input ENUM_TIMEFRAMES DowTF   = PERIOD_H1;   // Dow Filter TF #1
 input bool   UseDowTF2        = true;        // Filter TF #2 (= M5)
-input double VwTol            = 0.1;         // VWAP Touch Tolerance %
+input double VwTol            = 0.12;        // VWAP Touch Tolerance %
+input double PbTol            = 0.05;        // EMA Touch Tolerance %
 input int    StK              = 9;           // M5 Stoch: Length
 input double StOS             = 20;          // M5 Stoch: Oversold
 input double StOB             = 80;          // M5 Stoch: Overbought
+input int    StValid          = 2;           // M5 Stoch: Stoch Valid M5 Bars
 
 // ค่าคงที่ (ค่าเริ่มต้นของอินดิเคเตอร์)
 #define NA EMPTY_VALUE
 const int H1_KS = 3, H1_DS = 3;
 const double H1_OB = 80, H1_OS = 20;
 const int EMA_FAST = 14, EMA_SLOW = 60;
-const double PB_TOL = 0.20;
-const int ST_KS = 3, ST_VALID = 5;
+const int ST_KS = 3;
 const int M_FAST = 12, M_SLOW = 26, M_SIG = 9;
 const double STAR_RATIO = 0.35;
 const int MAX_WAIT = 48;
@@ -349,14 +358,16 @@ int Evaluate(string sym, double &px)
       bool longT = tdiL && stL && emL && vwL && dwL, shortT = tdiS_ && stS && emS && vwS && dwS;
       if(!isna(m5K[i]) && m5K[i] <= StOS) lastOS = i;
       if(!isna(m5K[i]) && m5K[i] >= StOB) lastOB = i;
-      bool os = lastOS >= 0 && i - lastOS <= ST_VALID, ob = lastOB >= 0 && i - lastOB <= ST_VALID;
+      bool os = lastOS >= 0 && i - lastOS <= StValid, ob = lastOB >= 0 && i - lastOB <= StValid;
       bool wkL = i > 0 && !isna(mh[i]) && !isna(mh[i - 1]) && mh[i] < 0 && mh[i] > mh[i - 1];
       bool wkS = i > 0 && !isna(mh[i]) && !isna(mh[i - 1]) && mh[i] > 0 && mh[i] < mh[i - 1];
       bool tVW = Touch(b, i, vw[i], VwTol), tUp = Touch(b, i, vu[i], VwTol), tDn = Touch(b, i, vd[i], VwTol);
       bool zL = tUp || tVW || tDn, zS = tDn || tVW || tUp;
-      bool tE = Touch(b, i, m15a[i], PB_TOL);
-      bool pbL = ZoneSource == ZONE_VWAP ? zL : ZoneSource == ZONE_EMA ? tE : (zL || tE);
-      bool pbS = ZoneSource == ZONE_VWAP ? zS : ZoneSource == ZONE_EMA ? tE : (zS || tE);
+      bool t14 = Touch(b, i, m15a[i], PbTol), t60 = Touch(b, i, m15b[i], PbTol);
+      bool btw = !isna(m15a[i]) && !isna(m15b[i]) && b.H[i] >= MathMin(m15a[i], m15b[i]) * (1 - PbTol / 100) && b.L[i] <= MathMax(m15a[i], m15b[i]) * (1 + PbTol / 100);
+      bool tE = ZoneSource == ZONE_EMA_BTW ? btw : ZoneSource == ZONE_EMA ? t14 : ZoneSource == ZONE_EMA60 ? t60 : (t14 || t60);
+      bool pbL = ZoneSource == ZONE_VWAP ? zL : ZoneSource == ZONE_ANY ? (zL || tE) : tE;
+      bool pbS = ZoneSource == ZONE_VWAP ? zS : ZoneSource == ZONE_ANY ? (zS || tE) : tE;
       bool bPA = false, sPA = false;
       if(i >= 2)
       {
