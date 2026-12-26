@@ -7,7 +7,7 @@
 //| คำสั่งอยู่ที่ users/<UID>/cmd ซึ่งเขียนได้เฉพาะบัญชี Google ของคุณ       |
 //+------------------------------------------------------------------+
 #property copyright "My Charts"
-#property version   "2.05"
+#property version   "2.06"
 #property strict
 
 #include <Trade\Trade.mqh>
@@ -34,6 +34,7 @@ input group "====== ค่าแบบ TM5 Trade Manager (ตั้งให้�
 input long       Magic       = 20261109;   // Magic Number (เดียวกับ TM5)
 input int        Slippage    = 3;          // Slippage Points
 input ENUM_RBASE RiskBase    = RB_BALANCE; // Calculate Risk by
+input double     TP1RR       = 1.0;        // 2 Targets: TP1 Risk Reward Ratio (0 = ครึ่งทางไป TP2) ให้ตรงกับ TM5
 input double     TP2_1       = 50.0;       // 2 Targets: TP1 Lot Percent
 input double     TP2_2       = 50.0;       // 2 Targets: TP2 Lot Percent
 input double     TP3_1       = 33.0;       // 3 Targets: TP1 Lot Percent
@@ -569,7 +570,7 @@ bool DoOpen(Cmd &c, string &msg)
    if(lotWeb > 0 && total > lotWeb * 1.15 + vstep)
    { msg = "lot เปลี่ยนจากที่เห็นบนเว็บ (" + D(lotWeb, 2) + " → " + D(total, 2) + ") กรุณาส่งใหม่"; return false; }
    double d = MathAbs(entry - sl), tps[3];
-   for(int i = 0; i < 3; i++) { double k = rr * (i + 1) / nTP; tps[i] = NormP(sym, buy ? entry + d * k : entry - d * k); }
+   for(int i = 0; i < 3; i++) { double k = rr * (i + 1) / nTP; if(nTP == 2 && i == 0 && TP1RR > 0 && TP1RR < rr) k = TP1RR; tps[i] = NormP(sym, buy ? entry + d * k : entry - d * k); }
 
    string err = "";
    int ok = 0;

@@ -21,7 +21,7 @@ URL: https://tomxnattawut.github.io/my-charts · repo นี้ (GitHub Pages �
 | `firebase-config.js` | firebaseConfig (สาธารณะ) project `my-charts-22d62` RTDB asia-southeast1, Google sign-in |
 | `mt5/ChartBridge.mq5` | ส่งแท่งเทียน/ราคา MT5 → Firebase `mt5/` (กราฟ "Exness MT5") |
 | `mt5/MTFPullbackAlert.mq5` | เตือน L-ZONE/S-ZONE/BUY/SELL เข้า Telegram |
-| `mt5/TradeBridge.mq5` (v2.05) | สะพานเทรด: ส่งพอร์ต → `users/{uid}/trade` ทุก 1 วิ (+heartbeat 30 วิ), รับคำสั่งจาก `users/{uid}/cmd`, ตอบที่ `users/{uid}/res` |
+| `mt5/TradeBridge.mq5` (v2.06) | สะพานเทรด: ส่งพอร์ต → `users/{uid}/trade` ทุก 1 วิ (+heartbeat 30 วิ), รับคำสั่งจาก `users/{uid}/cmd`, ตอบที่ `users/{uid}/res` |
 | `mt5/database.rules.json` | rules: `users/$uid` เฉพาะเจ้าของ, `mt5` อ่านได้เมื่อล็อกอิน เขียนไม่ได้ (EA เขียนด้วย secret) |
 | `tools/fetch_history.py` + `.github/workflows/history.yml` | ดึงประวัติรายวัน Yahoo (~86 ตัว) → branch `data` (cron 08:30 ไทย อ.–ส.) ใช้กับ D/W/M/3M |
 | `tools/watch_ea.py` + `.github/workflows/watch.yml` | เฝ้า TradeBridge ทุก ~5 นาที เตือน Telegram เมื่อหลุด>5 นาที / กลับมา (secrets: FB_SECRET, TRADE_UID, TG_TOKEN, TG_CHAT) · สถานะเก็บที่ `users/{uid}/watch` |
@@ -30,6 +30,7 @@ URL: https://tomxnattawut.github.io/my-charts · repo นี้ (GitHub Pages �
 ## TradeBridge คำสั่ง (`cmd` → EA)
 `open` (ปกติ/แบ่ง TP/split entry แบบ TM5), `close`, `partial`, `be`, `mod` (sl/tp/e), `del`,
 `closeall` (f=all/buy/sell/profit/loss), `partialall`, `beall` (ไม้เดียว = จุดเข้า, ≥2 ไม้ฝั่งเดียวกัน = SL ไปราคาเฉลี่ยถ่วง lot + BeExtra), `delall`
+แบ่ง 2 เป้า: TP1 อยู่ที่ 1R (ไม่ใช่ครึ่งทาง) ต้องตรงกัน 3 ที่ = TM5 `InpTP1RR`, TradeBridge `TP1RR`, เว็บ `TP1_RR`
 Magic 20261109 / comment "TM5" ให้ EA TM5 Trade Manager (ติด 1 ตัวต่อสัญลักษณ์) ทำ Auto BE RRR 0.7 ต่อ
 EA inputs ที่ผู้ใช้ตั้ง: Symbols US30,USTEC · MaxLot 5 · MaxRisk 10% · 20 คำสั่ง/วัน
 

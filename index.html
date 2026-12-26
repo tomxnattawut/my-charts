@@ -776,6 +776,8 @@ function tbFollow(c,o){if(cfg.tb.m!=='mkt'||c.draws.dragging)return;const buy=o.
   o.e=px;const d=Math.abs(px-o.sl);if((buy&&o.sl<px)||(!buy&&o.sl>px))o.tp=buy?px+d*rr:px-d*rr;
   const sec=IND.TFS[c.tf],lt=c.d.at(-1)?.time;if(lt&&o.t2<lt+sec){const w=o.t2-o.t1;o.t1=lt-sec;o.t2=o.t1+Math.max(w,sec*9)}
   c.draws.refreshAll()}
+// แบ่ง TP 2 เป้า: TP1 อยู่ที่ 1R เหมือน TM5 (InpTP1RR) และ TradeBridge (TP1RR)
+const TP1_RR=1,tpR=(rr,n,i)=>n==2&&i==0&&TP1_RR>0&&TP1_RR<rr?TP1_RR:rr*(i+1)/n;
 function tbCalc(c,o){const name=tkey(c.s),sp=TRADE?.syms?.[name];if(!sp||!o)return null;const buy=o.type==='long',tb=cfg.tb;
   const px=tb.m==='mkt'?livePx(c,buy):o.e;if(!px)return null;
   const rr=Math.abs(o.tp-o.e)/Math.abs(o.e-o.sl),ok=buy?o.sl<px:o.sl>px,risk=tb.rm==='pct'?(TRADE.acct.rb||TRADE.acct.bal)*tb.rk/100:+tb.rk;
@@ -786,7 +788,7 @@ function tbCalc(c,o){const name=tkey(c.s),sp=TRADE?.syms?.[name];if(!sp||!o)retu
     let pv=0;w.forEach((wi,i)=>{if(wi>0){const v=norm(risk*wi/sum/lpl(pe[i]));parts.push(v);lot+=v;pv+=v*pe[i]}});avg=pv/lot}
   else lot=norm(risk/lpl(px));
   const real=tb.sp>=2?risk:lpl(px)*lot,d=Math.abs(avg-o.sl);
-  const pcT=tb.n==3?[33,33,34]:tb.n==2?[50,50]:[100];let prof=0;pcT.forEach((p,i)=>{prof+=lot*p/100*d*rr*(i+1)/tb.n/sp.ts*sp.tv});
+  const pcT=tb.n==3?[33,33,34]:tb.n==2?[50,50]:[100];let prof=0;pcT.forEach((p,i)=>{prof+=lot*p/100*d*tpR(rr,tb.n,i)/sp.ts*sp.tv});
   return {name,buy,px,rr,ok,risk,lot:+lot.toFixed(2),parts,avg,real,prof,sp,dist:Math.abs(px-o.sl)}}
 function newTool(c){const buy=cfg.tb.buy,px=livePx(c,buy);if(!px)return;const d0=c.d,n=d0.length;
   let atr=0;for(let i=Math.max(1,n-14);i<n;i++)atr+=Math.max(d0[i].high-d0[i].low,Math.abs(d0[i].high-d0[i-1].close),Math.abs(d0[i].low-d0[i-1].close));
@@ -841,7 +843,7 @@ function tbInfo(c,bar){const tb=cfg.tb,o=toolOf(c),q=s0=>bar.querySelector(s0),f
 function tbSend(c,o){const r=tbCalc(c,o),tb=cfg.tb;if(!r)return;
   if(!r.ok){note('SL อยู่ผิดฝั่งของราคาเข้า',false);return}if(!(tb.rk>0)){note('ใส่ค่าความเสี่ยงก่อน',false);return}
   const F=v=>{try{return c.c.priceFormatter().format(+v)}catch(e){return v}},a=TRADE.acct;
-  const tpTxt=tb.sp>=2?'จากราคาเฉลี่ย RR '+r.rr.toFixed(2):Array.from({length:tb.n},(_,i)=>`TP${i+1} RR ${(r.rr*(i+1)/tb.n).toFixed(2)}`).join(', ');
+  const tpTxt=tb.sp>=2?'จากราคาเฉลี่ย RR '+r.rr.toFixed(2):Array.from({length:tb.n},(_,i)=>`TP${i+1} RR ${tpR(r.rr,tb.n,i).toFixed(2)}`).join(', ');
   const q=`ยืนยันส่งคำสั่ง — ${a.demo?'บัญชีเดโม':'⚠ บัญชีจริง'} (${a.srv})\n\n${r.buy?'BUY':'SELL'} ${r.name}  Lot ≈ ${r.parts.length>1?r.parts.map(v=>v.toFixed(2)).join('+'):r.lot.toFixed(2)}${tb.sp>=2?` (แยก ${tb.sp} ไม้)`:''}\nเข้า: ${tb.m==='mkt'?'ราคาตลาด (≈'+F(r.px)+')':F(o.e)}\nSL: ${F(o.sl)}\nTP: ${tpTxt}\nเสี่ยง ≈ ${money(r.real??r.risk)}\n\nEA จะคำนวณ lot ซ้ำจากราคาจริงตอนส่ง`;
   if(Date.now()-(c.lastExec||0)<2500){note('ส่งไปแล้ว รอผลก่อน',false);return}c.lastExec=Date.now(); // กันกดซ้ำ
   c.draws.store(c.draws.list());
